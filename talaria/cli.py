@@ -34,6 +34,7 @@ def main() -> None:
     current_role = config.default_role if config.default_role in ROLES else DEFAULT_ROLE
     agent = Agent(
         provider, tools, system=build_system(current_role, config.notes_file),
+        experience=(config.workspace_dir, config.provider, getattr(provider, 'model', 'default')) if config.experience_log else None,
         tool_limit=config.unsloth_tool_limit if config.provider == 'unsloth' else 0,
         max_turns=config.max_turns, usage=usage, recall_tool_errors=config.recall_tool_errors,
     )

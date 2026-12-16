@@ -92,7 +92,7 @@ WEB_MEDIA_HINT = (
 )
 
 INDEX_HTML = r"""<!doctype html>
-<html lang="en">
+<html lang="ru">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -360,6 +360,8 @@ INDEX_HTML = r"""<!doctype html>
     .tool-args, .tool-status { color: #888; }
   }
 </style>
+<link rel="stylesheet" href="/static/studio.css">
+<script defer src="/static/studio.js"></script>
 </head>
 <body>
 <div id="sidebar">
@@ -367,8 +369,13 @@ INDEX_HTML = r"""<!doctype html>
     <img class="brand-logo" src="{{ logo_src }}" alt="">
     <h1>Talaria</h1>
   </div>
+  <a id="new-chat-btn" href="#" title="Start a new chat, separate from the current one">＋  Новый чат</a>
+  <nav id="navigation" aria-label="Разделы">
+    <button data-page="chat" aria-pressed="true">Диалоги</button><button data-page="learn">Обучение</button>
+    <button data-page="tools">Инструменты</button><button data-page="activity">Активность</button>
+  </nav>
   <div class="meta-block">
-    <label for="backend">Chat model</label>
+    <label for="backend">Модель чата</label>
     <select id="backend" style="width:100%">
       {% for key, label in models.items() %}
       <option value="{{ key }}" {% if key == provider_name %}selected{% endif %}>{{ key }} · {{ label }}</option>
@@ -376,26 +383,26 @@ INDEX_HTML = r"""<!doctype html>
     </select>
     {% if 'unsloth' in models %}
     <div id="studio-panel" style="margin:10px 0">
-      <button id="probe-studio" type="button">Check Unsloth · Refresh</button>
+      <button id="probe-studio" type="button">Проверить Unsloth ↻</button>
       <div class="meta-alt" role="status" id="studio-state"></div>
-      <select aria-label="Unsloth model" id="studio-id" style="width:100%"><option value="">Configured model</option></select>
+      <select aria-label="Unsloth model" id="studio-id" style="width:100%"><option value="">Из настроек</option></select>
       <div class="meta-alt" id="perf"></div>
     </div>
     {% endif %}
-    <div class="meta-alt">Background: {{ provider_name }} · {{ model_name }}</div>
+    <div class="meta-alt">Фоновые задачи: {{ provider_name }} · {{ model_name }}</div>
     {% if alt_provider_name %}
-    <div class="meta-alt" title="Configured alternative">also configured: {{ alt_provider_name }} &middot; {{ alt_model_name }}</div>
+    <div class="meta-alt" title="also configured">Также доступно: {{ alt_provider_name }} &middot; {{ alt_model_name }}</div>
     {% endif %}
   </div>
   <div class="sidebar-section">
     <div class="sidebar-section-title">
-      Chats
-      <a id="new-chat-btn" href="#" title="Start a new chat, separate from the current one">+ New</a>
+      История
     </div>
-    <div id="chats-list">Loading…</div>
+    <div id="chats-list">Загрузка…</div>
   </div>
+  <details id="preferences"><summary>Настройки агента</summary>
   <div class="sidebar-section">
-    <div class="sidebar-section-title">Role</div>
+    <div class="sidebar-section-title">Роль</div>
     <select id="role-select">
       {% for name, info in roles.items() %}
       <option value="{{ name }}" {% if name == role %}selected{% endif %}>{{ name }}</option>
@@ -403,7 +410,7 @@ INDEX_HTML = r"""<!doctype html>
     </select>
   </div>
   <div class="sidebar-section">
-    <div class="sidebar-section-title">Settings</div>
+    <div class="sidebar-section-title">Режим выполнения</div>
     <div class="mode-group" title="Confirmations for run_python / run_shell / install_package / propose_skill appear in the TERMINAL running this server, not here — check there if a message seems to hang.">
       <button type="button" class="mode-btn" data-mode="safe">Safe</button>
       <button type="button" class="mode-btn" data-mode="extreme">Extreme</button>
@@ -412,42 +419,58 @@ INDEX_HTML = r"""<!doctype html>
     <div id="mode-desc" class="tdesc">run_python / run_shell / install_package ask for confirmation in the terminal.</div>
   </div>
   <div class="sidebar-section">
-    <button id="reset-btn" type="button" title="Clears this chat's messages without deleting the chat itself">Clear this chat</button>
-    <button id="open-workspace-btn" type="button" title="Opens the workspace folder on the machine running this server">Open workspace folder</button>
+    <button id="reset-btn" type="button" title="Clears this chat's messages without deleting the chat itself">Очистить диалог</button>
+    <button id="open-workspace-btn" type="button" title="Opens the workspace folder on the machine running this server">Открыть рабочую папку</button>
   </div>
+  </details>
+  <div id="activity-content">
   <div class="sidebar-section">
-    <div class="sidebar-section-title">Usage</div>
-    <div id="usage-box">Loading…</div>
+    <div class="sidebar-section-title">Расход токенов</div>
+    <div id="usage-box">Загрузка…</div>
   </div>
   <div class="sidebar-section" id="activity-section" hidden>
-    <div class="sidebar-section-title">Active now</div>
+    <div class="sidebar-section-title">В работе</div>
     <div id="activity-list"></div>
   </div>
   <div class="sidebar-section">
     <div class="sidebar-section-title">
-      Autonomous log
+      Журнал агента
       <a id="autonomous-log-refresh" href="#" title="Reload — this updates outside the web UI's own requests">&#8635;</a>
     </div>
-    <div id="autonomous-log">Loading…</div>
+    <div id="autonomous-log">Загрузка…</div>
   </div>
   <div class="sidebar-section">
     <div class="sidebar-section-title">
-      Cron jobs
+      Расписание
       <a id="cron-refresh" href="#" title="Reload — jobs can be added/changed from chat (cron_add etc.) or by the scheduler firing them">&#8635;</a>
     </div>
-    <div id="cron-list">Loading…</div>
+    <div id="cron-list">Загрузка…</div>
+  </div>
   </div>
   <div class="sidebar-section sidebar-tools">
     <div class="sidebar-section-title">Tools</div>
-    <div id="tools-list">Loading…</div>
+    <div id="tools-list">Загрузка…</div>
   </div>
 </div>
 <div id="sidebar-resizer"></div>
 <div id="main">
-  <div id="messages"><div id="messages-inner"></div></div>
+  <header id="topbar"><button id="toggle-nav" aria-label="Меню" aria-controls="sidebar">☰</button><strong id="page-title">Диалоги</strong><span id="active-mode"></span><button id="settings-btn">Настройки</button></header>
+  <div id="messages"><div id="messages-inner"></div>
+    <section id="welcome"><div class="symbol" aria-hidden="true">✳</div><h2>С чего начнём?</h2>
+    <p>Задайте вопрос или выберите задачу для Talaria.</p>
+    <div class="starters">
+      <button data-start="Составь план исследования по теме: "><b>Исследовать ↗</b>Сравнить источники и факты</button>
+      <button data-start="Помоги разобрать документ: "><b>Разобрать файл ↗</b>Извлечь главное из документа</button>
+      <button data-start="Предложи план автоматизации для задачи: "><b>Автоматизировать ↗</b>Спланировать рабочий процесс</button>
+    </div></section>
+  </div>
+  <section id="panel" hidden><div class="sheet" id="learn" hidden></div>
+    <div class="sheet" id="tools" hidden><h2>Инструменты</h2><input type="search" id="find-tool" placeholder="Поиск по названию или описанию" aria-label="Поиск инструментов"></div>
+    <div class="sheet" id="activity" hidden><h2>Активность</h2></div>
+  </section>
   <form id="composer">
-    <textarea id="input" placeholder="Type a message… (Shift+Enter for a new line)" rows="1"></textarea>
-    <button id="send" type="submit">Send</button>
+    <textarea id="input" placeholder="Сообщение для Talaria…" aria-label="Сообщение" rows="1"></textarea>
+    <button id="send" type="submit">Отправить</button>
   </form>
 </div>
 <script>
@@ -786,7 +809,7 @@ function startWorkingIndicator() {
   input.disabled = true;
   generating = true;
   sendBtn.classList.add("stop");
-  sendBtn.textContent = "Stop";
+  sendBtn.textContent = "Стоп";
 
   genStartTime = Date.now();
   workingDiv = addMessage("", "working", false, true);
@@ -809,7 +832,7 @@ function stopWorkingIndicator() {
   if (workingDiv) { workingDiv.remove(); workingDiv = null; }
   input.disabled = false;
   generating = false;
-  sendBtn.textContent = "Send";
+  sendBtn.textContent = "Отправить";
   sendBtn.classList.remove("stop");
 }
 
@@ -831,6 +854,9 @@ form.addEventListener("submit", async (e) => {
 
   const text = input.value.trim();
   if (!text) return;
+  const backend = document.getElementById('backend').value;
+  if (backend !== 'unsloth' && document.querySelector('#backend option[value="unsloth"]') &&
+      !confirm('Отправить историю чата, заметки и результаты инструментов провайдеру ' + backend + '?')) return;
   addMessage(text, "user");
   input.value = "";
   autoGrowInput();
@@ -866,15 +892,15 @@ form.addEventListener("submit", async (e) => {
       if (panel) panel.textContent = `${evt.seconds}s · ${evt.rate ?? '—'} tok/s · tools ${evt.tools}/${evt.total} · input ${evt.input ?? '—'}${evt.capacity ? '/' + evt.capacity : ''} · output ${evt.output ?? '—'}`;
     } else if (evt.type === 'review_retry') {
       const btn = document.createElement('button');
-      btn.textContent = 'Review retry: ' + evt.tool;
+      btn.textContent = 'Проверить повтор: ' + evt.tool;
       btn.onclick = async () => {
-        const error = prompt('Verify the retry first. Remove secrets from this error:', evt.error);
+        const error = prompt('Проверьте результат и удалите из ошибки конфиденциальные данные:', evt.error);
         if (!error) return;
-        const solution = prompt('What fixed it? Save only a verified solution (updates matching entry):');
+        const solution = prompt('Что помогло? Укажите проверенное решение. Совпадающая запись обновится:');
         if (!solution) return;
         const response = await fetch('/api/lessons', {method:'POST', headers:{'Content-Type':'application/json'},
           body:JSON.stringify({error, solution})});
-        if (response.ok) { btn.textContent = 'Lesson saved'; btn.disabled = true; }
+        if (response.ok) { btn.textContent = 'Урок сохранён'; btn.disabled = true; }
         else alert('Not saved. Check lesson and settings.');
       };
       ensureTurnDiv().appendChild(btn);
@@ -944,11 +970,6 @@ form.addEventListener("submit", async (e) => {
   }
 
   try {
-    const backend = document.getElementById('backend').value;
-    if (backend !== 'unsloth' && document.querySelector('#backend option[value="unsloth"]') &&
-        !confirm('Send this chat history, notes and tool results to ' + backend + '?')) {
-      throw new Error('Send cancelled');
-    }
     const res = await fetch("/api/chat/stream", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -1033,7 +1054,7 @@ async function loadChats() {
 
     const title = document.createElement("span");
     title.className = "chat-title";
-    title.textContent = c.title;
+    title.textContent = c.title === 'New chat' ? 'Новый чат' : c.title;
     item.appendChild(title);
 
     const renameLink = document.createElement("a");
@@ -1223,7 +1244,7 @@ loadAutonomousLog();
 
 autonomousLogRefresh.addEventListener("click", (e) => {
   e.preventDefault();
-  autonomousLog.textContent = "Loading…";
+  autonomousLog.textContent = "Загрузка…";
   loadAutonomousLog();
 });
 
@@ -1287,7 +1308,7 @@ loadCronJobs();
 
 cronRefresh.addEventListener("click", (e) => {
   e.preventDefault();
-  cronList.textContent = "Loading…";
+  cronList.textContent = "Загрузка…";
   loadCronJobs();
 });
 
@@ -1514,6 +1535,7 @@ def create_app(config: Config) -> Flask:
         instance = Agent(
             backend, tools, system=build_system(state["role"], cfg.notes_file),
             tool_limit=cfg.unsloth_tool_limit if cfg.provider == 'unsloth' else 0,
+            experience=(cfg.workspace_dir, cfg.provider, getattr(backend, 'model', models[cfg.provider])) if cfg.experience_log else None,
             monitor=cfg.provider == 'unsloth', context_tokens=cfg.unsloth_context_tokens,
             max_turns=cfg.max_turns, usage=usage, recall_tool_errors=cfg.recall_tool_errors,
         )
@@ -1553,6 +1575,11 @@ def create_app(config: Config) -> Flask:
                                else 'Check Studio URL and server'), 502
             return jsonify(models=[dict(id=k, loaded=v) for k, v in discovered.items()],
                            ms=round((time.monotonic()-started)*1000), auto=config.unsloth_model == 'default')
+
+    @app.get('/api/learning')
+    def learning():
+        from talaria.experience import summary
+        return jsonify(enabled=config.experience_log, **summary(config.workspace_dir))
 
     @app.post('/api/lessons')
     def save_lesson():

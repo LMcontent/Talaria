@@ -25,13 +25,22 @@ Configure `ANTHROPIC_API_KEY` / `CLAUDE_MODEL` and/or `OPENAI_COMPAT_BASE_URL` /
 
 ## Local chat controls
 
-Selecting Unsloth queries the configured `/v1/models` endpoint with the server-side key. **Check Unsloth · Refresh** repeats the probe. Online means the model list responded, not that generation succeeded. `●` loaded, `○` not loaded, no dot means unknown. When `UNSLOTH_MODEL=default` and exactly one model is loaded, the UI selects it. Otherwise choose a model explicitly. The selection travels with each chat request, not CLI or scheduled jobs. Only IDs in the latest discovery result are allowed as overrides.
+Selecting Unsloth queries the configured `/v1/models` endpoint with the server-side key. **Проверить Unsloth ↻** repeats the probe. Online means the model list responded, not that generation succeeded. `●` loaded, `○` not loaded, no dot means unknown. When `UNSLOTH_MODEL=default` and exactly one model is loaded, the UI selects it. Otherwise choose a model explicitly. The selection travels with each chat request, not CLI or scheduled jobs. Only IDs in the latest discovery result are allowed as overrides.
 
 `UNSLOTH_TOOL_LIMIT=12` shortlists named tools and matches common Russian/English task words for the first local chat/CLI inference. Explicit names take priority and may exceed this soft limit. Ambiguous tasks and follow-up steps get the complete catalog. This is a prompt optimization, not a permissions boundary. Use `0` to disable it.
 
 The sidebar shows the **last inference call**: elapsed seconds, output tokens divided by total call time (including prompt processing), tools sent/available, input and output token counts. Missing usage is shown as a dash. Set `UNSLOTH_CONTEXT_TOKENS` to the actual configured context size to show the input count relative to it; `0` hides the denominator.
 
-With `RECALL_TOOL_ERRORS=true`, a recognized failure followed by a non-error result from the same tool on a later step offers **Review retry** in the stream. Verify the result yourself, remove sensitive details, and enter the fix. Saving updates the workspace errbook, not model weights. The review flow writes nothing automatically; the existing `errbook_add` tool remains available independently.
+With `RECALL_TOOL_ERRORS=true`, a recognized failure followed by a non-error result from the same tool on a later step offers **Проверить повтор** in the stream. Verify the result yourself, remove sensitive details, and enter the fix. Saving updates the workspace errbook, not model weights. The review flow writes nothing automatically; the existing `errbook_add` tool remains available independently.
+
+## Studio workspace
+
+**Диалоги** keeps the chat and provider controls together. **Инструменты** filters the live catalog. **Активность** collects usage, cron and the autonomous log. **Обучение** reads local workspace measurements; nothing on this page trains a model. Use the menu button on small screens. Colors follow the OS.
+
+- `EXPERIENCE_LOG=true` stores up to 10,000 top-level CLI/web tool calls under `WORKSPACE_DIR/learning/experience.sqlite3`. Only timestamp, backend, model, registered tool name, a heuristic error flag and elapsed milliseconds are stored in the calls table. Set it to `false` to stop new measurements. This does not delete old records or change chat persistence. Frequent calls and repeated error prefixes generate review suggestions, not automatic code changes. Different task mixes are not a controlled benchmark.
+- `python -m talaria.evaluate "model-id-1" "model-id-2"` explicitly sends three fixed prompts per ID to the configured Studio API. Test arithmetic, exact formatting and a simulated tool call. No real tool is invoked by Talaria. Disable server-side tools in Studio. A model change can require a reload. This is a smoke test, not a quality ranking. Refresh the learning page to see scores.
+- `python -m talaria.review_pairs workspace/pairs.jsonl` prompts before accepting each unique pair. Input lines look like `{"prompt":"2+2?","chosen":"4","rejected":"5"}`. Outputs `approved-sft.jsonl` and `approved-dpo.jsonl` under the workspace learning folder. Archive existing files first. No automatic upload or tuning.
+- Optional: install `sentence-transformers` separately, set `TALARIA_EMBEDDINGS_DIR` to a trusted local multilingual SentenceTransformer directory and restart. The `lesson_search` skill embeds up to 300 recent errbook entries on CPU on demand, returning the three closest examples. No model download. As with other tools, results reach the selected chat provider. Lexical errbook recall works without this option.
 
 ## Research review
 

@@ -25,6 +25,7 @@ class Agent:
         usage: UsageTracker | None = None,
         tool_limit: int = 0,
         context_tokens: int = 0,
+        experience: tuple[str, str, str] | None = None,
         monitor: bool = False,
         recall_tool_errors: bool = False,
     ):
@@ -40,6 +41,7 @@ class Agent:
         self.usage = usage
         self.tool_limit = tool_limit
         self.context_tokens = context_tokens
+        self.experience = experience
         self.monitor = monitor
         self.recall_tool_errors = recall_tool_errors
 
@@ -222,6 +224,7 @@ class Agent:
             on_event("tool_call", {"id": call.id, "name": call.name, "input": call.input})
 
     def _execute_tool(self, call: ToolCall, on_event: EventCallback | None) -> str:
+        started = time.monotonic()
         tool = self.tools_by_name.get(call.name)
         if tool is None:
             result = f"Error: unknown tool {call.name!r}"
@@ -230,6 +233,12 @@ class Agent:
                 result = str(tool.handler(**call.input))
             except Exception as e:
                 result = f"Error running tool {call.name}: {e}"
+        if self.experience and tool is not None:
+            from talaria.experience import record
+            try:
+                record(*self.experience, tool.name, result, time.monotonic() - started)
+            except Exception as exc:
+                print('[experience] skipped:', type(exc).__name__)
         if on_event:
             on_event("tool_result", {"id": call.id, "name": call.name, "result": result})
         return result

@@ -58,6 +58,7 @@ class Config:
     unsloth_api_key: str | None = None
     unsloth_model: str = "default"
     unsloth_timeout_seconds: float = 600.0
+    experience_log: bool = True
     recall_tool_errors: bool = False
     unsloth_tool_limit: int = 12
     unsloth_context_tokens: int = 0
@@ -77,6 +78,7 @@ def load_config() -> Config:
         provider=os.environ.get("LLM_PROVIDER", "claude").strip().lower(),
         unsloth_tool_limit=max(0, int(os.getenv('UNSLOTH_TOOL_LIMIT', '12'))),
         unsloth_context_tokens=max(0, int(os.getenv('UNSLOTH_CONTEXT_TOKENS', '0'))),
+        experience_log=_parse_bool(os.getenv('EXPERIENCE_LOG', 'true')),
         workspace_dir=workspace_dir,
         recall_tool_errors=_parse_bool(os.getenv("RECALL_TOOL_ERRORS", "false")),
         memory_file=os.environ.get(

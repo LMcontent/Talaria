@@ -1,0 +1,101 @@
+(() => {
+  const $ = id => document.getElementById(id);
+  const all = selector => [...document.querySelectorAll(selector)];
+  const mobile = matchMedia('(max-width: 760px)');
+  $('tools').append($('tools-list'));
+  $('activity').append($('activity-content'));
+  document.querySelector('.sidebar-tools').remove();
+  function nav(show) {
+    document.body.classList.toggle('nav-hidden', !show);
+    $('toggle-nav').setAttribute('aria-expanded', String(show));
+  }
+  nav(!mobile.matches);
+  mobile.addEventListener('change', () => nav(!mobile.matches));
+  $('toggle-nav').onclick = () => nav(document.body.classList.contains('nav-hidden'));
+  $('settings-btn').onclick = () => {
+    nav(true);
+    $('preferences').open = true;
+    $('preferences').scrollIntoView({block:'nearest'});
+  };
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && mobile.matches) nav(false); });
+  $('main').addEventListener('click', e => {
+    if (mobile.matches && !e.target.closest('#topbar')) nav(false);
+  });
+  function mode() {
+    const current = document.querySelector('.mode-btn.active');
+    $('active-mode').textContent = current?.textContent || '';
+    $('active-mode').dataset.mode = current?.dataset.mode || '';
+  }
+  new MutationObserver(mode).observe(document.querySelector('.mode-group'), {attributes:true,subtree:true});
+  mode();
+  function page(key) {
+    const chat = key === 'chat';
+    $('panel').hidden = chat;
+    $('messages').hidden = $('composer').hidden = !chat;
+    for (const sheet of all('.sheet')) sheet.hidden = sheet.id !== key;
+    for (const btn of all('[data-page]')) {
+      btn.setAttribute('aria-pressed', String(btn.dataset.page === key));
+      if (btn.dataset.page === key) $('page-title').textContent = btn.textContent;
+    }
+    if (mobile.matches) nav(false);
+    if (key === 'learn') dashboard();
+    if (key === 'tools') $('find-tool').focus();
+  }
+  all('[data-page]').forEach(b => b.onclick = () => page(b.dataset.page));
+  $('new-chat-btn').addEventListener('click', () => page('chat'));
+  $('chats-list').addEventListener('click', e => { if (!e.target.closest('a')) page('chat'); });
+  all('[data-start]').forEach(b => b.onclick = () => {
+    $('input').value = b.dataset.start;
+    $('input').dispatchEvent(new Event('input'));
+    $('input').focus();
+  });
+  $('find-tool').oninput = e => {
+    const q = e.target.value.toLowerCase().trim();
+    for (const group of all('.tool-category')) {
+      const items = [...group.querySelectorAll('.tool-item')];
+      for (const item of items) item.hidden = !item.textContent.toLowerCase().includes(q);
+      group.hidden = !items.some(item => !item.hidden);
+      group.classList.toggle('expanded', !!q);
+    }
+  };
+  function el(tag, text) {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    return node;
+  }
+  async function dashboard() {
+    const root = $('learn');
+    root.replaceChildren(el('h2','Обучение'));
+    const refresh = el('button','Обновить');
+    refresh.onclick = dashboard;
+    root.prepend(refresh);
+    try {
+      const res = await fetch('/api/learning', {cache:'no-store'});
+      if (!res.ok) throw Error();
+      const data = await res.json();
+      if (!refresh.isConnected) return;
+      const cards = el('div',''); cards.className = 'stats';
+      for (const [title, value] of [['Вызовы',data.tools.reduce((n,t)=>n+t.calls,0)],['Ошибки',data.tools.reduce((n,t)=>n+t.errors,0)],['Уроки',data.lessons]]) {
+        const card = el('div', title); card.append(el('strong',value)); cards.append(card);
+      }
+      root.append(cards,el('p',data.enabled ? 'До 10 000 последних вызовов. Отсутствие ошибки не гарантирует правильность ответа.' : 'Сбор статистики выключен.'));
+      if (data.suggestions.length) root.append(el('h3','Рекомендации'),...data.suggestions.map(s => el('p',s)));
+      root.append(el('h3','Сравнение моделей'));
+      if (!data.evaluations.length) root.append(el('p','Для проверки модели запустите в терминале: python -m talaria.evaluate "ID модели"'));
+      for (const e of data.evaluations) root.append(el('p',`${e.model} · ${e.passed}/${e.total} тестов · ${e.seconds} с · ${e.ts} UTC`));
+      root.append(el('h3','Обучающие наборы'));
+      if (!Object.keys(data.datasets).length) root.append(el('p','Нет проверенных наборов. Отбор наблюдений: python -m talaria.review_dataset'));
+      for (const [name, bytes] of Object.entries(data.datasets)) root.append(el('p',`${name} · ${(bytes/1024).toFixed(1)} КБ`));
+      root.append(el('h3','Инструменты по моделям'));
+      if (!data.tools.length) { root.append(el('p','После первого вызова инструмента здесь появятся показатели.')); return; }
+      const table = document.createElement('table');
+      const head = table.insertRow();
+      for (const label of ['Навык','Модель','Вызовы','Ошибки','Ср. время']) head.append(el('th',label));
+      for (const t of data.tools) {
+        const row = table.insertRow();
+        for (const text of [t.tool,t.backend+' / '+t.model,t.calls,t.errors,t.ms+' мс']) row.insertCell().textContent = text;
+      }
+      const box = el('div',''); box.style.overflowX = 'auto'; box.append(table); root.append(box);
+    } catch { root.append(el('p','Статистика временно недоступна.')); }
+  }
+})();
