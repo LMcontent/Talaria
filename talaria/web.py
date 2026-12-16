@@ -25,6 +25,7 @@ from talaria.compaction import compact_history
 from talaria.config import Config, load_config
 from talaria.cron_scheduler import get_active_job as get_active_cron_job, start_cron_scheduler
 from talaria.memory import clear_history, load_history, save_history
+from dataclasses import replace
 from talaria.providers import make_provider
 from talaria.roles import DEFAULT_ROLE, ROLES
 from talaria.system_prompt import build_system
@@ -367,9 +368,15 @@ INDEX_HTML = r"""<!doctype html>
     <h1>Talaria</h1>
   </div>
   <div class="meta-block">
-    <div class="meta">provider: {{ provider_name }} &middot; model: {{ model_name }}</div>
+    <label for="backend">Chat model</label>
+    <select id="backend" style="width:100%">
+      {% for key, label in models.items() %}
+      <option value="{{ key }}" {% if key == provider_name %}selected{% endif %}>{{ key }} · {{ label }}</option>
+      {% endfor %}
+    </select>
+    <div class="meta-alt">Background: {{ provider_name }} · {{ model_name }}</div>
     {% if alt_provider_name %}
-    <div class="meta-alt" title="Configured but not active — set LLM_PROVIDER in .env and restart to switch to it.">also configured: {{ alt_provider_name }} &middot; {{ alt_model_name }}</div>
+    <div class="meta-alt" title="Configured alternative">also configured: {{ alt_provider_name }} &middot; {{ alt_model_name }}</div>
     {% endif %}
   </div>
   <div class="sidebar-section">
@@ -876,10 +883,15 @@ form.addEventListener("submit", async (e) => {
   }
 
   try {
+    const backend = document.getElementById('backend').value;
+    if (backend !== 'unsloth' && document.querySelector('#backend option[value="unsloth"]') &&
+        !confirm('Send this chat history, notes and tool results to ' + backend + '?')) {
+      throw new Error('Send cancelled');
+    }
     const res = await fetch("/api/chat/stream", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message: text }),
+      body: JSON.stringify({ message: text, provider: backend }),
     });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
@@ -1425,19 +1437,41 @@ def create_app(config: Config) -> Flask:
         # effect on the next tool call, with no rebuild/restart.
         "mode": "safe" if config.confirm_code_exec else "extreme",
     }
-    tools = build_tools(
-        config, provider, usage=usage, confirm_code_exec=lambda: state["mode"] == "safe"
-    )
-    agent = Agent(
-        provider, tools, system=build_system(state["role"], config.notes_file),
-        max_turns=config.max_turns, usage=usage,
-    )
-    agent.add_tools([
-        make_propose_skill_tool(
-            provider, config.skills_dir, agent, usage=usage,
-            require_confirmation=lambda: state["mode"] != "mega",
+    models = {config.provider: config.claude_model if config.provider == 'claude' else config.openai_compat_model}
+    if config.unsloth_api_key and config.unsloth_base_url and config.unsloth_model:
+        models['unsloth'] = config.unsloth_model
+    if config.claude_api_key:
+        models['claude'] = config.claude_model
+    if config.openai_compat_api_key:
+        models['openai_compat'] = config.openai_compat_model
+
+    def build_agent(cfg, backend):
+        tools = build_tools(
+            cfg, backend, usage=usage, confirm_code_exec=lambda: state["mode"] == "safe"
         )
-    ])
+        instance = Agent(
+            backend, tools, system=build_system(state["role"], cfg.notes_file),
+            max_turns=cfg.max_turns, usage=usage, recall_tool_errors=cfg.recall_tool_errors,
+        )
+        instance.add_tools([
+            make_propose_skill_tool(
+                backend, cfg.skills_dir, instance, usage=usage,
+                require_confirmation=lambda: state["mode"] != "mega",
+            )
+        ])
+        return instance
+
+    agent = build_agent(config, provider)
+    agents = {config.provider: agent}
+
+    def selected_agent(key):
+        # Called under chat_lock. Delegates and skill reviews use the same backend.
+        if key not in agents:
+            cfg = replace(config, provider=key)
+            agents[key] = build_agent(cfg, make_provider(cfg))
+        current = agents[key]
+        current.system = build_system(state['role'], config.notes_file) + WEB_MEDIA_HINT
+        return current
     # Runs jobs scheduled via cron_add for as long as this process stays up
     # — see talaria/cron_scheduler.py for why that's an acceptable
     # limitation at this stage.
@@ -1446,12 +1480,11 @@ def create_app(config: Config) -> Flask:
 
     @app.route("/")
     def index():
-        model_name = (
-            config.claude_model if config.provider == "claude" else config.openai_compat_model
-        )
+        model_name = models[config.provider]
         alt_provider_name, alt_model_name = _alt_provider_info(config)
         return render_template_string(
             INDEX_HTML,
+            models=models,
             provider_name=config.provider,
             model_name=model_name,
             alt_provider_name=alt_provider_name,
@@ -1468,7 +1501,9 @@ def create_app(config: Config) -> Flask:
         if not user_input:
             return jsonify({"error": "empty message"}), 400
 
-        agent.system = build_system(state["role"], config.notes_file) + WEB_MEDIA_HINT
+        key = data.get('provider', config.provider)
+        if not isinstance(key, str) or key not in models:
+            return jsonify(error='Provider not configured'), 400
         chat_id = state["chat_id"]
         history = state["history"]
         history_len_before = len(history)
@@ -1478,7 +1513,7 @@ def create_app(config: Config) -> Flask:
         print("[web] talaria> ", end="", flush=True)
         try:
             with chat_lock:
-                reply = agent.run(user_input, history=history)
+                reply = selected_agent(key).run(user_input, history=history)
         except Exception as e:
             del history[history_len_before:]
             print(f"\n[web] error: {e}")
@@ -1500,7 +1535,9 @@ def create_app(config: Config) -> Flask:
         if not user_input:
             return jsonify({"error": "empty message"}), 400
 
-        agent.system = build_system(state["role"], config.notes_file) + WEB_MEDIA_HINT
+        key = data.get('provider', config.provider)
+        if not isinstance(key, str) or key not in models:
+            return jsonify(error='Provider not configured'), 400
         chat_id = state["chat_id"]
         history = state["history"]
         history_len_before = len(history)
@@ -1521,7 +1558,7 @@ def create_app(config: Config) -> Flask:
             print("[web] talaria> ", end="", flush=True)
             try:
                 with chat_lock:
-                    agent.run(
+                    selected_agent(key).run(
                         user_input,
                         history=history,
                         on_chunk=lambda t: q.put(("chunk", {"text": t})),
