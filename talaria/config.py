@@ -25,6 +25,15 @@ class Config:
     openai_compat_dns_servers: list[str]
     openai_compat_timeout_seconds: float
 
+    # Local Unsloth server (Unsloth Desktop / "unsloth start") — a thin
+    # preset over openai_compat with Unsloth-specific defaults, so its
+    # fields can differ (different default port, key, model and timeout)
+    # without one backend's defaults leaking into the other's.
+    unsloth_base_url: str
+    unsloth_api_key: str | None
+    unsloth_model: str
+    unsloth_timeout_seconds: float
+
     confirm_code_exec: bool
     max_history_turns: int
 
@@ -92,6 +101,14 @@ def load_config() -> Config:
         ),
         openai_compat_timeout_seconds=float(
             os.environ.get("OPENAI_COMPAT_TIMEOUT_SECONDS", "120")
+        ),
+        unsloth_base_url=os.environ.get(
+            "UNSLOTH_BASE_URL", "http://127.0.0.1:8888/v1"
+        ),
+        unsloth_api_key=os.environ.get("UNSLOTH_API_KEY"),
+        unsloth_model=os.environ.get("UNSLOTH_MODEL", "default"),
+        unsloth_timeout_seconds=float(
+            os.environ.get("UNSLOTH_TIMEOUT_SECONDS", "600")
         ),
         confirm_code_exec=_parse_bool(os.environ.get("CONFIRM_CODE_EXEC", "true")),
         max_history_turns=int(os.environ.get("MAX_HISTORY_TURNS", "30")),

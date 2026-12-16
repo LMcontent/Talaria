@@ -39,7 +39,23 @@ def make_provider(config: Config) -> Provider:
             timeout_seconds=config.openai_compat_timeout_seconds,
         )
 
-    raise ValueError(f"Unknown LLM_PROVIDER: {config.provider!r} (use 'claude' or 'openai_compat')")
+    if config.provider == "unsloth":
+        from talaria.providers.unsloth import UnslothProvider
+
+        if not config.unsloth_api_key:
+            raise RuntimeError(
+                "LLM_PROVIDER=unsloth but UNSLOTH_API_KEY is not set (see .env.example)"
+            )
+        return UnslothProvider(
+            base_url=config.unsloth_base_url,
+            api_key=config.unsloth_api_key,
+            model=config.unsloth_model,
+            timeout_seconds=config.unsloth_timeout_seconds,
+        )
+
+    raise ValueError(
+        f"Unknown LLM_PROVIDER: {config.provider!r} (use 'claude', 'openai_compat' or 'unsloth')"
+    )
 
 
 __all__ = ["make_provider", "Provider", "ProviderResponse", "ToolCall", "ToolSpec"]
