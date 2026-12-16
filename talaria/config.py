@@ -59,6 +59,8 @@ class Config:
     unsloth_model: str = "default"
     unsloth_timeout_seconds: float = 600.0
     recall_tool_errors: bool = False
+    unsloth_tool_limit: int = 12
+    unsloth_context_tokens: int = 0
 
 
 def _parse_bool(value: str) -> bool:
@@ -73,6 +75,8 @@ def load_config() -> Config:
     workspace_dir = os.environ.get("WORKSPACE_DIR", "./workspace")
     return Config(
         provider=os.environ.get("LLM_PROVIDER", "claude").strip().lower(),
+        unsloth_tool_limit=max(0, int(os.getenv('UNSLOTH_TOOL_LIMIT', '12'))),
+        unsloth_context_tokens=max(0, int(os.getenv('UNSLOTH_CONTEXT_TOKENS', '0'))),
         workspace_dir=workspace_dir,
         recall_tool_errors=_parse_bool(os.getenv("RECALL_TOOL_ERRORS", "false")),
         memory_file=os.environ.get(

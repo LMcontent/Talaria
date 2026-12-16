@@ -374,6 +374,14 @@ INDEX_HTML = r"""<!doctype html>
       <option value="{{ key }}" {% if key == provider_name %}selected{% endif %}>{{ key }} · {{ label }}</option>
       {% endfor %}
     </select>
+    {% if 'unsloth' in models %}
+    <div id="studio-panel" style="margin:10px 0">
+      <button id="probe-studio" type="button">Check Unsloth · Refresh</button>
+      <div class="meta-alt" role="status" id="studio-state"></div>
+      <select aria-label="Unsloth model" id="studio-id" style="width:100%"><option value="">Configured model</option></select>
+      <div class="meta-alt" id="perf"></div>
+    </div>
+    {% endif %}
     <div class="meta-alt">Background: {{ provider_name }} · {{ model_name }}</div>
     {% if alt_provider_name %}
     <div class="meta-alt" title="Configured alternative">also configured: {{ alt_provider_name }} &middot; {{ alt_model_name }}</div>
@@ -443,6 +451,42 @@ INDEX_HTML = r"""<!doctype html>
   </form>
 </div>
 <script>
+const studioPanel = document.getElementById('studio-panel');
+if (studioPanel) {
+  const providerSelect = document.getElementById('backend');
+  const probe = document.getElementById('probe-studio');
+  const modelSelect = document.getElementById('studio-id');
+  const message = document.getElementById('studio-state');
+  async function refreshStudio() {
+    if (probe.disabled) return;
+    probe.disabled = true;
+    message.textContent = 'Checking…';
+    try {
+      const res = await fetch('/api/unsloth/models', {cache:'no-store'});
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      const previous = modelSelect.value;
+      modelSelect.length = 1;
+      for (const m of data.models) {
+        const label = m.loaded === true ? '● ' : m.loaded === false ? '○ ' : '';
+        modelSelect.add(new Option(label + m.id, m.id));
+      }
+      const loaded = data.models.filter(m => m.loaded === true);
+      if (data.models.some(m => m.id === previous)) modelSelect.value = previous;
+      else if (!previous && loaded.length === 1 && data.auto) modelSelect.value = loaded[0].id;
+      message.textContent = `API online · ${data.models.length} models · ${data.ms} ms` +
+        (previous && !modelSelect.value ? ' · selection reset' : '');
+    } catch (err) { message.textContent = 'API unavailable: ' + err.message; }
+    finally { probe.disabled = false; }
+  }
+  probe.onclick = refreshStudio;
+  function toggleStudio() {
+    studioPanel.hidden = providerSelect.value !== 'unsloth';
+    if (!studioPanel.hidden) refreshStudio();
+  }
+  providerSelect.addEventListener('change', toggleStudio);
+  toggleStudio();
+}
 const messagesEl = document.getElementById("messages-inner");
 const scrollEl = document.getElementById("messages");
 const form = document.getElementById("composer");
@@ -817,7 +861,24 @@ form.addEventListener("submit", async (e) => {
   }
 
   function handleStreamEvent(evt) {
-    if (evt.type === "thinking") {
+    if (evt.type === 'performance') {
+      const panel = document.getElementById('perf');
+      if (panel) panel.textContent = `${evt.seconds}s · ${evt.rate ?? '—'} tok/s · tools ${evt.tools}/${evt.total} · input ${evt.input ?? '—'}${evt.capacity ? '/' + evt.capacity : ''} · output ${evt.output ?? '—'}`;
+    } else if (evt.type === 'review_retry') {
+      const btn = document.createElement('button');
+      btn.textContent = 'Review retry: ' + evt.tool;
+      btn.onclick = async () => {
+        const error = prompt('Verify the retry first. Remove secrets from this error:', evt.error);
+        if (!error) return;
+        const solution = prompt('What fixed it? Save only a verified solution (updates matching entry):');
+        if (!solution) return;
+        const response = await fetch('/api/lessons', {method:'POST', headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({error, solution})});
+        if (response.ok) { btn.textContent = 'Lesson saved'; btn.disabled = true; }
+        else alert('Not saved. Check lesson and settings.');
+      };
+      ensureTurnDiv().appendChild(btn);
+    } else if (evt.type === "thinking") {
       ensureTurnDiv();
       if (!thinkBlock) {
         thinkBlock = document.createElement("div");
@@ -891,7 +952,8 @@ form.addEventListener("submit", async (e) => {
     const res = await fetch("/api/chat/stream", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message: text, provider: backend }),
+      body: JSON.stringify({ message: text, provider: backend,
+        model: backend === 'unsloth' ? document.getElementById('studio-id').value : '' }),
     });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
@@ -1451,6 +1513,8 @@ def create_app(config: Config) -> Flask:
         )
         instance = Agent(
             backend, tools, system=build_system(state["role"], cfg.notes_file),
+            tool_limit=cfg.unsloth_tool_limit if cfg.provider == 'unsloth' else 0,
+            monitor=cfg.provider == 'unsloth', context_tokens=cfg.unsloth_context_tokens,
             max_turns=cfg.max_turns, usage=usage, recall_tool_errors=cfg.recall_tool_errors,
         )
         instance.add_tools([
@@ -1464,8 +1528,54 @@ def create_app(config: Config) -> Flask:
     agent = build_agent(config, provider)
     agents = {config.provider: agent}
 
-    def selected_agent(key):
+    discovered = {}
+    probe_lock = threading.Lock()
+
+    @app.get('/api/unsloth/models')
+    def studio_models():
+        nonlocal discovered
+        import time
+        if 'unsloth' not in models:
+            return jsonify(error='Unsloth not configured'), 404
+        with probe_lock:
+            started = time.monotonic()
+            try:
+                from talaria.providers.unsloth import UnslothProvider
+                client = UnslothProvider(config.unsloth_base_url, config.unsloth_api_key)
+                try:
+                    discovered = client.discover()
+                finally:
+                    client.client.close()
+            except Exception as exc:
+                discovered = {}
+                status = getattr(exc, 'status_code', None)
+                return jsonify(error='Check Studio API key' if status in (401, 403)
+                               else 'Check Studio URL and server'), 502
+            return jsonify(models=[dict(id=k, loaded=v) for k, v in discovered.items()],
+                           ms=round((time.monotonic()-started)*1000), auto=config.unsloth_model == 'default')
+
+    @app.post('/api/lessons')
+    def save_lesson():
+        if not config.recall_tool_errors or 'errbook_add' not in agent.tools_by_name:
+            return jsonify(error='Disabled'), 403
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict) or not all(isinstance(data.get(k), str) and
+                0 < len(data[k].strip()) <= 1000 for k in ('error', 'solution')):
+            return jsonify(error='Invalid lesson'), 400
+        from talaria.tools.errbook import errbook_add
+        result = errbook_add(config.workspace_dir, data['error'], data['solution'])
+        return jsonify(result=result), 400 if result.startswith('Error:') else 200
+
+    def selected_agent(key, model):
         # Called under chat_lock. Delegates and skill reviews use the same backend.
+        if model and model != config.unsloth_model:
+            cfg = replace(config, provider='unsloth', unsloth_model=model)
+            if 'override' not in agents or agents['override'].provider.model != model:
+                previous = agents.get('override')
+                agents['override'] = build_agent(cfg, make_provider(cfg))
+                if previous is not None:
+                    previous.provider.client.close()
+            key = 'override'
         if key not in agents:
             cfg = replace(config, provider=key)
             agents[key] = build_agent(cfg, make_provider(cfg))
@@ -1504,6 +1614,9 @@ def create_app(config: Config) -> Flask:
         key = data.get('provider', config.provider)
         if not isinstance(key, str) or key not in models:
             return jsonify(error='Provider not configured'), 400
+        model = data.get('model', '')
+        if not isinstance(model, str) or (model and (key != 'unsloth' or model not in discovered)):
+            return jsonify(error='Refresh Unsloth models before selecting'), 400
         chat_id = state["chat_id"]
         history = state["history"]
         history_len_before = len(history)
@@ -1513,7 +1626,7 @@ def create_app(config: Config) -> Flask:
         print("[web] talaria> ", end="", flush=True)
         try:
             with chat_lock:
-                reply = selected_agent(key).run(user_input, history=history)
+                reply = selected_agent(key, model).run(user_input, history=history)
         except Exception as e:
             del history[history_len_before:]
             print(f"\n[web] error: {e}")
@@ -1538,6 +1651,9 @@ def create_app(config: Config) -> Flask:
         key = data.get('provider', config.provider)
         if not isinstance(key, str) or key not in models:
             return jsonify(error='Provider not configured'), 400
+        model = data.get('model', '')
+        if not isinstance(model, str) or (model and (key != 'unsloth' or model not in discovered)):
+            return jsonify(error='Refresh Unsloth models before selecting'), 400
         chat_id = state["chat_id"]
         history = state["history"]
         history_len_before = len(history)
@@ -1558,7 +1674,7 @@ def create_app(config: Config) -> Flask:
             print("[web] talaria> ", end="", flush=True)
             try:
                 with chat_lock:
-                    selected_agent(key).run(
+                    selected_agent(key, model).run(
                         user_input,
                         history=history,
                         on_chunk=lambda t: q.put(("chunk", {"text": t})),

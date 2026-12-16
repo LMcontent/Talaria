@@ -1,4 +1,6 @@
 import threading
+import time
+from talaria.skill_router import route
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Callable
 
@@ -21,6 +23,9 @@ class Agent:
         system: str = DEFAULT_SYSTEM,
         max_turns: int = 15,
         usage: UsageTracker | None = None,
+        tool_limit: int = 0,
+        context_tokens: int = 0,
+        monitor: bool = False,
         recall_tool_errors: bool = False,
     ):
         self.provider = provider
@@ -33,6 +38,9 @@ class Agent:
         # session-wide token count/limit reflects everything spent, not
         # just this one agent's own calls.
         self.usage = usage
+        self.tool_limit = tool_limit
+        self.context_tokens = context_tokens
+        self.monitor = monitor
         self.recall_tool_errors = recall_tool_errors
 
     def run(
@@ -62,6 +70,7 @@ class Agent:
             history = []
         history.append({"role": "user", "content": user_input})
 
+        failures = {}
         recalled = set()
         hints = {}
         for _ in range(self.max_turns):
@@ -81,10 +90,20 @@ class Agent:
                 dict(msg, content=hints[i]) if i in hints else msg
                 for i, msg in enumerate(history)
             ]
+            # Expand after the first step for follow-up operations and recovery.
+            visible = route(user_input, self.tools, self.tool_limit) if _ == 0 else self.tools
+            started = time.monotonic()
             response = self.provider.chat(
-                context, system=self.system, tools=self.tools, on_chunk=on_chunk,
+                context, system=self.system, tools=visible, on_chunk=on_chunk,
                 on_event=on_event, cancel_event=cancel_event,
             )
+            if self.monitor and on_event:
+                elapsed = max(time.monotonic() - started, 0.001)
+                tokens = response.usage or {}
+                out = tokens.get('output_tokens')
+                on_event('performance', dict(seconds=round(elapsed, 2), tools=len(visible),
+                    total=len(self.tools), input=tokens.get('input_tokens'), output=out,
+                    capacity=self.context_tokens, rate=round(out / elapsed, 1) if out else None))
             if self.usage and response.usage:
                 self.usage.add(response.usage.get("input_tokens", 0), response.usage.get("output_tokens", 0))
             history.append(
@@ -98,10 +117,19 @@ class Agent:
             if response.cancelled or not response.tool_calls:
                 return response.text
 
+            prior_failures = failures.copy()
             results = self._run_tool_calls(response.tool_calls, on_event)
             for call in response.tool_calls:
                 result = results[call.id]
-                if self.recall_tool_errors and call.name != 'errbook_lookup':
+                if self.recall_tool_errors and not call.name.startswith('errbook_'):
+                    if result.lower().startswith(('error:', 'error running tool ', 'ошибка:')):
+                        failures[call.name] = result[:300]
+                    elif (on_event and call.name in prior_failures and result.strip()
+                          and 'errbook_add' in self.tools_by_name):
+                        previous = prior_failures.pop(call.name)
+                        if failures.get(call.name) == previous:
+                            failures.pop(call.name)
+                        on_event('review_retry', {'tool': call.name, 'error': previous})
                     enriched = self._with_lesson(result, recalled)
                     if enriched != result:
                         hints[len(history)] = enriched

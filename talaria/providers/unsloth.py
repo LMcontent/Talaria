@@ -14,6 +14,17 @@ from talaria.providers.openai_compat import OpenAICompatProvider
 
 
 class UnslothProvider(OpenAICompatProvider):
+    def discover(self):
+        """Probe the configured endpoint only; no chat data or generation."""
+        page = self.client.with_options(timeout=6, max_retries=0).models.list()
+        result = {}
+        for model in page.data[:256]:
+            mid = model.id
+            if isinstance(mid, str) and 0 < len(mid.strip()) <= 512:
+                loaded = getattr(model, 'loaded', None)
+                result[mid] = loaded if isinstance(loaded, bool) else None
+        return result
+
     def __init__(
         self,
         base_url: str,

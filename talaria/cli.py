@@ -34,6 +34,7 @@ def main() -> None:
     current_role = config.default_role if config.default_role in ROLES else DEFAULT_ROLE
     agent = Agent(
         provider, tools, system=build_system(current_role, config.notes_file),
+        tool_limit=config.unsloth_tool_limit if config.provider == 'unsloth' else 0,
         max_turns=config.max_turns, usage=usage, recall_tool_errors=config.recall_tool_errors,
     )
     # propose_skill needs a live reference to `agent` to register whatever it

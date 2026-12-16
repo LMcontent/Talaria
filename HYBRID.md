@@ -23,6 +23,16 @@ Configure `ANTHROPIC_API_KEY` / `CLAUDE_MODEL` and/or `OPENAI_COMPAT_BASE_URL` /
 
 **Switching does not isolate data.** Chat history, workspace notes, tool results and retrieved lessons can reach the selected backend. Use separate workspaces for sensitive projects. Local inference does not disable network tools. Usage and price settings are shared, not per provider.
 
+## Local chat controls
+
+Selecting Unsloth queries the configured `/v1/models` endpoint with the server-side key. **Check Unsloth · Refresh** repeats the probe. Online means the model list responded, not that generation succeeded. `●` loaded, `○` not loaded, no dot means unknown. When `UNSLOTH_MODEL=default` and exactly one model is loaded, the UI selects it. Otherwise choose a model explicitly. The selection travels with each chat request, not CLI or scheduled jobs. Only IDs in the latest discovery result are allowed as overrides.
+
+`UNSLOTH_TOOL_LIMIT=12` shortlists named tools and matches common Russian/English task words for the first local chat/CLI inference. Explicit names take priority and may exceed this soft limit. Ambiguous tasks and follow-up steps get the complete catalog. This is a prompt optimization, not a permissions boundary. Use `0` to disable it.
+
+The sidebar shows the **last inference call**: elapsed seconds, output tokens divided by total call time (including prompt processing), tools sent/available, input and output token counts. Missing usage is shown as a dash. Set `UNSLOTH_CONTEXT_TOKENS` to the actual configured context size to show the input count relative to it; `0` hides the denominator.
+
+With `RECALL_TOOL_ERRORS=true`, a recognized failure followed by a non-error result from the same tool on a later step offers **Review retry** in the stream. Verify the result yourself, remove sensitive details, and enter the fix. Saving updates the workspace errbook, not model weights. The review flow writes nothing automatically; the existing `errbook_add` tool remains available independently.
+
 ## Research review
 
 Run `python -m talaria.review_dataset` from the repository root. It reads `research/dataset.sqlite3` (the legacy `research_dataset` skill, independent of WORKSPACE_DIR) read-only. High confidence and a source domain are filters, not proof. Check each observation against the source and for sensitive data before approving with `y`. The command creates `WORKSPACE_DIR/learning/reviewed.jsonl` exclusively; move the old file before repeating. This prepares chat-format examples, not a training job. No automatic upload. The legacy database is tracked in Git: do not commit local observations.
