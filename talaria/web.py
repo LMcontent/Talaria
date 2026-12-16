@@ -3,9 +3,8 @@ CLI. Binds to localhost only by default — do NOT expose this port on an
 untrusted network, since run_python/install_package/propose_skill can
 execute code with your OS-level permissions.
 
-Confirmation prompts (run_python, install_package, propose_skill) still
-appear and are answered in the terminal running this server, not in the
-browser — a chat request simply waits until you respond there. This
+Streaming browser requests have their own confirmation channel. CLI and
+non-streaming integrations retain the terminal prompt. This
 reuses the exact same Agent/tool code as the CLI; only the transport is
 different.
 """
@@ -370,6 +369,8 @@ INDEX_HTML = r"""<!doctype html>
 </style>
 <link rel="stylesheet" href="/static/studio.css">
 <script defer src="/static/studio.js"></script>
+<link rel="stylesheet" href="/static/workspace.css">
+<script defer src="/static/workspace.js"></script>
 </head>
 <body>
 <div id="sidebar">
@@ -383,6 +384,9 @@ INDEX_HTML = r"""<!doctype html>
     <button data-page="learn"><svg viewBox="0 0 24 24"><path d="m2 9 10-5 10 5-10 5L2 9Zm4 2v6q6 5 12 0v-6m4-2v7"/></svg>Обучение</button>
     <button data-page="tools"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 17h6m-3-3v6"/></svg>Инструменты</button>
     <button data-page="activity"><svg viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg>Активность</button>
+    {% for key, label, icon in [('overview','Обзор','M3 3h7v7H3zM14 3h7v4h-7zM3 14h7v7H3zM14 11h7v10h-7z'),('models','Модели','M12 2 2 7l10 5 10-5-10-5ZM2 12l10 5 10-5M2 17l10 5 10-5'),('knowledge','Знания','M12 6Q7 2 2 5v14q5-3 10 0 5-3 10 0V5q-5-3-10 1v13'),('research','Исследования','M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6'),('automation','Автоматизация','M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 6v6l4 2'),('preferences-page','Настройки','M3 6h18M3 12h18M3 18h18M8 4v4m8 2v4m-7 2v4')] %}
+    <button data-page="{{ key }}"><svg viewBox="0 0 24 24"><path d="{{ icon }}"/></svg>{{ label }}</button>
+    {% endfor %}
   </nav>
   <div class="sidebar-section">
     <div class="sidebar-section-title">
@@ -429,7 +433,7 @@ INDEX_HTML = r"""<!doctype html>
 </div>
 <div id="sidebar-resizer"></div>
 <div id="main">
-  <header id="topbar"><button id="toggle-nav" aria-label="Меню" aria-controls="sidebar">☰</button><strong id="page-title">Диалоги</strong><button id="theme" aria-label="Переключить тему"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="moon" d="M21 13A9 9 0 1 1 11 3a8 8 0 0 0 10 10Z"/><path class="sun" d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0"/></svg></button></header>
+  <header id="topbar"><button id="toggle-nav" aria-label="Меню" aria-controls="sidebar">☰</button><strong id="page-title">Диалоги</strong><button id="show-files" title="Документы и результаты" aria-label="Документы и результаты">Файлы</button><button id="theme" aria-label="Переключить тему"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="moon" d="M21 13A9 9 0 1 1 11 3a8 8 0 0 0 10 10Z"/><path class="sun" d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0"/></svg></button></header>
   <div id="messages"><div id="messages-inner"></div>
     <section id="welcome"><div class="symbol" aria-hidden="true">✳</div><h2>С чего начнём?</h2>
     <p>Задайте вопрос или выберите задачу для Talaria.</p>
@@ -441,12 +445,17 @@ INDEX_HTML = r"""<!doctype html>
   </div>
   <section id="panel" hidden><div class="sheet" id="learn" hidden></div>
     <div class="sheet" id="tools" hidden><h2>Инструменты</h2><input type="search" id="find-tool" placeholder="Поиск по названию или описанию" aria-label="Поиск инструментов"></div>
+    {% for key in ['overview','models','knowledge','research','automation','preferences-page'] %}<div class="sheet" id="{{ key }}" hidden></div>{% endfor %}
     <div class="sheet" id="activity" hidden><h2>Активность</h2></div>
   </section>
   <form id="composer">
+    <div id="steps" aria-live="polite" hidden></div>
+    <div id="attachments"></div>
     <div id="perf" aria-live="polite"></div>
     <textarea id="input" placeholder="Сообщение для Talaria…" aria-label="Сообщение" rows="1"></textarea>
     <div id="command-row">
+      <button type="button" id="attach" title="Прикрепить файл" aria-label="Прикрепить файл">＋</button>
+      <input type="file" multiple hidden id="pick-files" accept=".pdf,.png,.jpg,.jpeg,.gif,.webp,.txt,.md,.csv,.docx,.xlsx,.json">
       <div id="agent-controls">
         <details class="picker" id="model-picker" name="agent-settings">
           <summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 2 7.5 12 13l10-5.5L12 2ZM2 12l10 5.5L22 12M2 16.5 12 22l10-5.5"/></svg><span id="model-value">Модель</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></summary>
@@ -485,12 +494,12 @@ INDEX_HTML = r"""<!doctype html>
           <summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5ZM8.5 12l2.5 2.5 4.5-5"/></svg><span id="access-value">Доступ</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></summary>
           <div class="options">
             <div class="sidebar-section-title">Доступ · для всех диалогов</div>
-            <div class="mode-group" title="Confirmations for run_python / run_shell / install_package / propose_skill appear in the TERMINAL running this server, not here — check there if a message seems to hang.">
+            <div class="mode-group" title="Подтверждения для браузерного чата появляются в этом окне. В CLI — в терминале.">
               <button type="button" class="mode-btn" data-mode="safe">Safe</button>
               <button type="button" class="mode-btn" data-mode="extreme">Extreme</button>
               <button type="button" class="mode-btn" data-mode="mega">Mega Extreme</button>
             </div>
-            <div id="mode-desc" class="tdesc">run_python / run_shell / install_package ask for confirmation in the terminal.</div>
+            <div id="mode-desc" class="tdesc">Загрузка режима доступа…</div>
           </div>
         </details>
       </div>
@@ -500,6 +509,10 @@ INDEX_HTML = r"""<!doctype html>
     </div>
   </form>
 </div>
+<aside id="drawer" hidden><button class="close" aria-label="Закрыть">×</button><h2>Файлы</h2><div id="file-results"></div></aside>
+<dialog id="preview"><button class="close" aria-label="Закрыть">×</button><div id="preview-body"></div></dialog>
+<dialog id="approval"><h2>Запрос разрешения</h2><p></p><pre></pre><strong></strong><input autocomplete="off" placeholder="Введите фразу из предупреждения"><footer><button id="deny" autofocus>Отклонить</button><button id="allow">Разрешить</button></footer></dialog>
+<div id="notice" role="status" hidden></div>
 <script>
 const studioPanel = document.getElementById('studio-panel');
 if (studioPanel) {
@@ -884,11 +897,12 @@ form.addEventListener("submit", async (e) => {
     return;
   }
 
-  const text = input.value.trim();
+  const text = window.studioChat?.message(input.value.trim()) ?? input.value.trim();
   if (!text || roleSelect.disabled) return;
   const backend = document.getElementById('backend').value;
   if (backend !== 'unsloth' && document.querySelector('#backend option[value="unsloth"]') &&
       !confirm('Отправить историю чата, заметки и результаты инструментов провайдеру ' + backend + '?')) return;
+  window.studioChat?.begin();
   addMessage(text, "user");
   input.value = "";
   autoGrowInput();
@@ -919,6 +933,7 @@ form.addEventListener("submit", async (e) => {
   }
 
   function handleStreamEvent(evt) {
+    window.studioChat?.event(evt);
     if (evt.type === 'performance') {
       const panel = document.getElementById('perf');
       if (panel) panel.textContent = `${evt.seconds}s · ${evt.rate ?? '—'} tok/s · tools ${evt.tools}/${evt.total} · input ${evt.input ?? '—'}${evt.capacity ? '/' + evt.capacity : ''} · output ${evt.output ?? '—'}`;
@@ -1004,7 +1019,7 @@ form.addEventListener("submit", async (e) => {
   try {
     const res = await fetch("/api/chat/stream", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "X-Talaria":"studio" },
       body: JSON.stringify({ message: text, provider: backend,
         model: backend === 'unsloth' ? document.getElementById('studio-id').value : '' }),
     });
@@ -1051,6 +1066,7 @@ form.addEventListener("submit", async (e) => {
     addMessage("Network error: " + err, "error");
   } finally {
     stopWorkingIndicator();
+    window.studioChat?.finish();
     input.focus();
     loadUsage();
     // The chat may have just been auto-titled from this message (if it
@@ -1079,6 +1095,7 @@ async function loadHistory() {
 async function loadChats() {
   const res = await fetch("/api/chats");
   const data = await res.json();
+  document.dispatchEvent(new CustomEvent('studio:chat',{detail:data.active_id}));
   const active = data.chats.find(c => c.id === data.active_id);
   if (active?.role && !roleSelect.disabled) roleSelect.value = active.role;
   document.dispatchEvent(new Event('talaria:settings'));
@@ -1352,7 +1369,7 @@ cronRefresh.addEventListener("click", (e) => {
 });
 
 const MODE_DESCRIPTIONS = {
-  safe: "Запуск кода, команд и установка пакетов требуют подтверждения в терминале.",
+  safe: "Код, команды и установка пакетов требуют подтверждения в чате.",
   extreme: "Код, команды и установка пакетов выполняются без подтверждения.",
   mega: "Без подтверждения выполняются и команды, и установка новых навыков, даже помеченных как рискованные.",
 };
@@ -1437,6 +1454,7 @@ async function loadTools() {
     for (const t of cat.tools) {
       const item = document.createElement("div");
       item.className = "tool-item";
+      item.dataset.tool = t.name;
       item.title = t.description;
 
       const name = document.createElement("div");
@@ -1446,7 +1464,7 @@ async function loadTools() {
         const badge = document.createElement("span");
         badge.className = "confirms-badge";
         badge.textContent = "confirms";
-        badge.title = "Asks for a y/N confirmation in the terminal before it does anything.";
+        badge.title = "Подтверждение в окне чата при активном безопасном режиме.";
         name.appendChild(badge);
       }
 
@@ -1592,6 +1610,9 @@ def create_app(config: Config) -> Flask:
         ])
         return instance
 
+    def _switch_chat_proxy(chat_id):
+        _switch_chat(chat_id)
+
     agent = build_agent(config, provider)
     agents = {config.provider: agent}
 
@@ -1628,7 +1649,7 @@ def create_app(config: Config) -> Flask:
 
     @app.post('/api/lessons')
     def save_lesson():
-        if not config.recall_tool_errors or 'errbook_add' not in agent.tools_by_name:
+        if not config.recall_tool_errors or 'errbook_add' not in agent.tools_by_name or 'errbook_add' in studio.disabled:
             return jsonify(error='Disabled'), 403
         data = request.get_json(silent=True)
         if not isinstance(data, dict) or not all(isinstance(data.get(k), str) and
@@ -1657,12 +1678,26 @@ def create_app(config: Config) -> Flask:
     # Runs jobs scheduled via cron_add for as long as this process stays up
     # — see talaria/cron_scheduler.py for why that's an acceptable
     # limitation at this stage.
-    start_cron_scheduler(config, provider, usage)
+    start_cron_scheduler(replace(config), provider, usage)
+    background_model = models[config.provider]
     chat_lock = threading.Lock()
+    from talaria.studio_api import Studio
+
+    def reset_agents():
+        nonlocal discovered
+        discovered = {}
+        # Leave the original background provider alone. Rebuild chat agents lazily.
+        for instance in agents.values():
+            client = getattr(instance.provider, 'client', None)
+            if instance.provider is not provider and client is not None:
+                client.close()
+        agents.clear()
+
+    studio = Studio(app, config, state, agent, _switch_chat_proxy, chat_lock, models, usage, reset_agents)
 
     @app.route("/")
     def index():
-        model_name = models[config.provider]
+        model_name = background_model
         alt_provider_name, alt_model_name = _alt_provider_info(config)
         return render_template_string(
             INDEX_HTML,
@@ -1697,7 +1732,7 @@ def create_app(config: Config) -> Flask:
         print(f"\n[web] you> {user_input}")
         print("[web] talaria> ", end="", flush=True)
         try:
-            with chat_lock:
+            with chat_lock, studio.interactive(None, None, False):
                 reply = selected_agent(key, model).run(user_input, history=history)
         except Exception as e:
             del history[history_len_before:]
@@ -1731,6 +1766,9 @@ def create_app(config: Config) -> Flask:
         history_len_before = len(history)
         is_first_message = history_len_before == 0
 
+        if state['cancel_event'] is not None:
+            return jsonify(error='Остановите текущую генерацию'), 409
+        browser = request.headers.get('X-Talaria') == 'studio'
         q: queue.Queue = queue.Queue()
         cancel_event = threading.Event()
         state["cancel_event"] = cancel_event
@@ -1745,7 +1783,7 @@ def create_app(config: Config) -> Flask:
             print(f"\n[web] you> {user_input}")
             print("[web] talaria> ", end="", flush=True)
             try:
-                with chat_lock:
+                with chat_lock, studio.interactive(q, cancel_event, browser):
                     selected_agent(key, model).run(
                         user_input,
                         history=history,
@@ -1834,6 +1872,8 @@ def create_app(config: Config) -> Flask:
 
     @app.route("/api/reset", methods=["POST"])
     def reset():
+        if state['cancel_event'] is not None:
+            return jsonify(error='Остановите текущую генерацию'), 409
         # Clears the *active* chat's messages without deleting the chat
         # itself — distinct from /api/chats/delete, which removes a chat
         # from the list entirely.
@@ -2047,11 +2087,7 @@ def main() -> None:
         sys.exit(1)
 
     print(f"Talaria web UI ready at http://{config.web_host}:{config.web_port}  (Ctrl+C to stop)")
-    print(
-        "Confirmations for run_python / run_shell / install_package / propose_skill appear "
-        "HERE in this terminal, not in the browser — check back here if a chat message "
-        "seems to hang."
-    )
+    print('Web chat approvals appear in the browser. Keep this single-user UI on localhost.')
     app.run(host=config.web_host, port=config.web_port, debug=False, threaded=True)
 
 

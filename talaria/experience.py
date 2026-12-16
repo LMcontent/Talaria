@@ -27,11 +27,14 @@ def summary(workspace):
     with STATE_LOCK:
         count = len(_load(workspace)['entries'])
     rows = []
+    trend = []
     evaluations = []
     if (Path(workspace) / 'learning' / 'experience.sqlite3').is_file():
         with closing(database(workspace)) as db:
             db.row_factory = sqlite3.Row
             if db.execute("SELECT 1 FROM sqlite_master WHERE name='calls'").fetchone():
+                trend = [dict(r) for r in db.execute('''SELECT date(ts) AS day, count(*) AS calls,
+                    sum(failed) AS errors FROM calls GROUP BY day ORDER BY day DESC LIMIT 14''')][::-1]
                 rows = [dict(r) for r in db.execute('''SELECT backend,model,tool,count(*) AS calls,
                     sum(failed) AS errors, round(avg(ms)) AS ms FROM calls
                     GROUP BY backend,model,tool ORDER BY calls DESC,tool''')]
@@ -49,8 +52,8 @@ def summary(workspace):
         elif row['calls'] >= 5:
             suggestions.append(f"{row['tool']} · {row['model']}: {row['calls']} вызовов. Проверьте, можно ли объединить повторяющиеся действия в навык.")
     datasets = {}
-    for name in ('approved-sft.jsonl', 'approved-dpo.jsonl', 'reviewed.jsonl'):
+    for name in ('pairs.jsonl', 'approved-sft.jsonl', 'approved-dpo.jsonl', 'reviewed.jsonl'):
         path = Path(workspace) / 'learning' / name
         if path.is_file() and not path.is_symlink():
             datasets[name] = path.stat().st_size
-    return dict(lessons=count, tools=rows, suggestions=suggestions[:5], evaluations=evaluations, datasets=datasets)
+    return dict(trend=trend, lessons=count, tools=rows, suggestions=suggestions[:5], evaluations=evaluations, datasets=datasets)

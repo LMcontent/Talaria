@@ -28,7 +28,7 @@ import subprocess
 import tempfile
 
 from talaria.providers.base import ToolSpec
-from talaria.tools.confirmation import CONFIRMATION_LOCK, Confirmation, wants_confirmation as _wants_confirmation
+from talaria.tools.confirmation import ask, CONFIRMATION_LOCK, Confirmation, wants_confirmation as _wants_confirmation
 
 _DEFAULT_TIMEOUT = 120
 _MAX_TIMEOUT = 600
@@ -80,7 +80,7 @@ def run_shell(
             print("\n--- The model wants to run this shell command: ---")
             print(command)
             print("--- end of command ---")
-            answer = input("Allow execution? [y/N]: ").strip().lower()
+            answer = ask("Shell", command, "Allow execution? [y/N]: ").strip().lower()
         if answer not in ("y", "yes", "д", "да"):
             return (
                 "Execution declined by the user. Do not attempt to run this "

@@ -138,7 +138,8 @@ def make_procedure_tool(
                 print(f"\n[procedure] finished at step {step}")
                 return summary
 
-            tool = tools_by_name.get(tool_name)
+            from talaria.tools.confirmation import disabled_tools
+            tool = None if tool_name in disabled_tools.get() else tools_by_name.get(tool_name)
             if tool is None:
                 observation = f"Error: unknown tool {tool_name!r}. Available: {', '.join(tools_by_name) or '(none)'}"
                 print(f"\n[procedure] step {step}: {observation}")

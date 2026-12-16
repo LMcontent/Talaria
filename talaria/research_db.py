@@ -8,8 +8,8 @@ def workspace():
     return Path(os.getenv('WORKSPACE_DIR', './workspace')).resolve()
 
 
-def db():
-    DB_PATH = workspace() / "research.sqlite3"
+def db(root=None):
+    DB_PATH = (root if root is not None else workspace()) / "research.sqlite3"
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     c=sqlite3.connect(str(DB_PATH), timeout=20); c.row_factory=sqlite3.Row
     c.execute('PRAGMA journal_mode=WAL'); c.execute('PRAGMA foreign_keys=ON')

@@ -4,7 +4,7 @@ import tempfile
 
 from talaria.providers.base import ToolSpec
 from talaria.sandbox import ensure_sandbox
-from talaria.tools.confirmation import CONFIRMATION_LOCK, Confirmation, wants_confirmation as _wants_confirmation
+from talaria.tools.confirmation import ask, CONFIRMATION_LOCK, Confirmation, wants_confirmation as _wants_confirmation
 
 _TIMEOUT = 15
 _INSTALL_TIMEOUT = 300
@@ -27,7 +27,7 @@ def run_python(workspace_dir: str, code: str, require_confirmation: Confirmation
             print("\n--- The model wants to run this Python code (in its sandbox venv): ---")
             print(code)
             print("--- end of code ---")
-            answer = input("Allow execution? [y/N]: ").strip().lower()
+            answer = ask("Python", code, "Allow execution? [y/N]: ").strip().lower()
         if answer not in ("y", "yes", "д", "да"):
             return (
                 "Execution declined by the user. Do not attempt to run this "
@@ -79,7 +79,7 @@ def install_package(workspace_dir: str, package: str, require_confirmation: Conf
     if _wants_confirmation(require_confirmation):
         with CONFIRMATION_LOCK:
             print(f"\n--- The model wants to install into its sandbox venv: {package} ---")
-            answer = input("Allow installation? [y/N]: ").strip().lower()
+            answer = ask("Пакет", package, "Allow installation? [y/N]: ").strip().lower()
         if answer not in ("y", "yes", "д", "да"):
             return (
                 "Installation declined by the user. Do not attempt to install "

@@ -91,6 +91,8 @@
       if (btn.dataset.page === key) $('page-title').textContent = btn.textContent;
     }
     if (mobile.matches) nav(false);
+    $('panel').scrollTop = 0;
+    document.dispatchEvent(new CustomEvent('studio:page', {detail:key}));
     if (key === 'learn') dashboard();
     if (key === 'tools') $('find-tool').focus();
   }
@@ -133,12 +135,28 @@
       }
       root.append(cards,el('p',data.enabled ? 'До 10 000 последних вызовов. Отсутствие ошибки не гарантирует правильность ответа.' : 'Сбор статистики выключен.'));
       if (data.suggestions.length) root.append(el('h3','Рекомендации'),...data.suggestions.map(s => el('p',s)));
+      if (data.trend?.length) {
+        const chart = el('div',''); chart.className='trend';
+        const max = Math.max(...data.trend.map(t => t.calls));
+        for (const t of data.trend) {
+          const bar = el('div',''); bar.title = `${t.day}: ${t.calls} вызовов, ошибок ${t.errors}`;
+          const meter = el('div',''); meter.style.height = `${100*t.calls/max}px`;
+          meter.style.background = `linear-gradient(to top,#c85943 ${100*t.errors/t.calls}%,var(--accent) 0)`;
+          bar.append(el('small',t.calls),meter,el('small',t.day.slice(5))); chart.append(bar);
+        }
+        root.append(el('h3','Вызовы по дням · UTC'),chart,el('p','Красный участок — ошибки. Последние 14 дней с вызовами.'));
+      }
       root.append(el('h3','Сравнение моделей'));
       if (!data.evaluations.length) root.append(el('p','Для проверки модели запустите в терминале: python -m talaria.evaluate "ID модели"'));
       for (const e of data.evaluations) root.append(el('p',`${e.model} · ${e.passed}/${e.total} тестов · ${e.seconds} с · ${e.ts} UTC`));
       root.append(el('h3','Обучающие наборы'));
       if (!Object.keys(data.datasets).length) root.append(el('p','Нет проверенных наборов. Отбор наблюдений: python -m talaria.review_dataset'));
-      for (const [name, bytes] of Object.entries(data.datasets)) root.append(el('p',`${name} · ${(bytes/1024).toFixed(1)} КБ`));
+      for (const [name, bytes] of Object.entries(data.datasets)) {
+        const link=el('a',`${name} · ${(bytes/1024).toFixed(1)} КБ ↓`);
+        link.href='/api/dataset/'+encodeURIComponent(name); root.append(link,el('br',''));
+      }
+      const pair=el('button','Добавить проверенную пару'); pair.style.float='none';
+      pair.onclick=()=>window.studioChat.pair(dashboard); root.append(pair);
       root.append(el('h3','Инструменты по моделям'));
       if (!data.tools.length) { root.append(el('p','После первого вызова инструмента здесь появятся показатели.')); return; }
       const table = document.createElement('table');

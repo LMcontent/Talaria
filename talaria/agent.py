@@ -1,5 +1,7 @@
 import threading
 import time
+from contextvars import copy_context
+from talaria.tools.confirmation import disabled_tools
 from talaria.skill_router import route
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Callable
@@ -93,7 +95,8 @@ class Agent:
                 for i, msg in enumerate(history)
             ]
             # Expand after the first step for follow-up operations and recovery.
-            visible = route(user_input, self.tools, self.tool_limit) if _ == 0 else self.tools
+            enabled = [t for t in self.tools if t.name not in disabled_tools.get()]
+            visible = route(user_input, enabled, self.tool_limit) if _ == 0 else enabled
             started = time.monotonic()
             response = self.provider.chat(
                 context, system=self.system, tools=visible, on_chunk=on_chunk,
@@ -155,6 +158,8 @@ class Agent:
         return fallback
 
     def _with_lesson(self, result: str, recalled: set) -> str:
+        if 'errbook_lookup' in disabled_tools.get():
+            return result
         lookup = self.tools_by_name.get('errbook_lookup')
         if not lookup or not result.lower().startswith(('error:', 'error running tool ', 'ошибка:')):
             return result
@@ -207,7 +212,7 @@ class Agent:
         results: dict[str, str] = {}
         with ThreadPoolExecutor(max_workers=len(tool_calls)) as executor:
             future_to_call = {
-                executor.submit(self._execute_tool, call, on_event): call for call in tool_calls
+                executor.submit(copy_context().run, self._execute_tool, call, on_event): call for call in tool_calls
             }
             for future in as_completed(future_to_call):
                 results[future_to_call[future].id] = future.result()
@@ -226,7 +231,9 @@ class Agent:
     def _execute_tool(self, call: ToolCall, on_event: EventCallback | None) -> str:
         started = time.monotonic()
         tool = self.tools_by_name.get(call.name)
-        if tool is None:
+        if call.name in disabled_tools.get():
+            result = 'Error: tool disabled'
+        elif tool is None:
             result = f"Error: unknown tool {call.name!r}"
         else:
             try:

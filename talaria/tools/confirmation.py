@@ -28,4 +28,18 @@ def wants_confirmation(require_confirmation: Confirmation) -> bool:
 # makes concurrent confirmations queue up one at a time instead: whichever
 # thread gets here first fully finishes its prompt+answer before the next
 # one's prompt even prints.
+from contextvars import ContextVar
+
+# Only the current interactive stream can supply an answer. CLI keeps stdin.
+web_prompt = ContextVar('web_prompt', default=None)
+disabled_tools = ContextVar('disabled_tools', default=frozenset())
+
+
+def ask(kind, detail, prompt, risky=False):
+    callback = web_prompt.get()
+    if callback is None:
+        return input(prompt)
+    return callback(kind, detail, prompt, risky)
+
+
 CONFIRMATION_LOCK = threading.Lock()

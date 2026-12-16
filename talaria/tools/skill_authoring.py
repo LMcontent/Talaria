@@ -11,7 +11,7 @@ import os
 
 from talaria.providers.base import Provider, ToolSpec, is_tool_list
 from talaria.security_review import review_code
-from talaria.tools.confirmation import CONFIRMATION_LOCK, Confirmation
+from talaria.tools.confirmation import ask, CONFIRMATION_LOCK, Confirmation
 from talaria.tools.confirmation import wants_confirmation as _wants_confirmation
 
 
@@ -50,17 +50,17 @@ def make_propose_skill_tool(
             approved = True
         elif is_risky:
             with CONFIRMATION_LOCK:
-                answer = input(
+                answer = ask(filename, f"{verdict}\n{description}\n{code}",
                     "\nThe security review flagged this RISKY (or the review "
                     "itself failed) — see above. This code would run with your "
                     "OS-level permissions every time the agent calls it, with NO "
                     "further confirmation after today. To proceed anyway, type "
-                    "exactly: yes, I understand the risk\n> "
+                    "exactly: yes, I understand the risk\n> ", risky=True
                 ).strip().lower()
             approved = answer == "yes, i understand the risk"
         else:
             with CONFIRMATION_LOCK:
-                answer = input(
+                answer = ask(filename, f"{verdict}\n{description}\n{code}",
                     "\nThis code will run with your OS-level permissions every time "
                     "the agent calls this tool, with NO further confirmation after "
                     "today. Save and load this skill? [y/N]: "

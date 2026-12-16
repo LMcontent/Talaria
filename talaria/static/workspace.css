@@ -1,0 +1,51 @@
+#navigation {gap:1px;margin:12px 0 16px}
+#navigation button {padding:7px 10px}
+#navigation [data-page=overview] {order:-1}
+#navigation [data-page=preferences-page] {order:2}
+#sidebar {overflow-y:auto}
+.surface,.trend,dialog,#drawer {background:var(--paper);color:var(--fg);border:1px solid var(--line);border-radius:16px;padding:18px;margin:12px 0;overflow-wrap:anywhere;box-shadow:var(--shade)}
+.surface strong {font-size:16px}
+.surface progress {width:100%;accent-color:var(--strong)}
+.surface label,.toggle-skill label {display:block;font-size:13px;color:var(--muted);margin:12px 0}
+.surface input:not([type=checkbox]),.surface textarea,.surface select,dialog input {display:block;width:100%;font:inherit;font-size:15px;color:var(--fg);padding:10px 12px;background:var(--bg);border:1px solid var(--line);border-radius:10px;margin-top:5px}
+.surface textarea {min-height:80px;resize:vertical}
+.surface input[type=checkbox],.toggle-skill input {accent-color:var(--strong);margin-left:10px;width:17px;height:17px;vertical-align:middle;cursor:pointer}
+.sheet button:not(.close),#drawer button,dialog button,.message-actions button,#attach,.copy-code,#attachments button {padding:8px 12px;border:1px solid var(--line);font:inherit;color:var(--fg);border-radius:10px;background:var(--paper);margin:4px 5px 4px 0;overflow-wrap:anywhere}
+.sheet button.primary,#allow {color:white;background:var(--strong)}
+.sheet button:hover,#drawer button:hover,#attach:hover,.message-actions button:hover,dialog button:hover {border-color:var(--accent)}
+.sheet a,#drawer a {color:var(--accent);margin-right:10px}
+.sheet button:disabled {opacity:.6;cursor:wait}
+#tools .tool-category-body {padding:6px 0}
+#tools .expanded .tool-category-body {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(235px,100%),1fr));gap:10px}
+#tools .tool-item {border:1px solid var(--line);background:var(--bg);border-radius:12px;padding:12px}
+#tools .tool-item .tname {font-size:13px}
+.toggle-skill label {font-size:12px;margin-bottom:0}
+.trend {display:flex;gap:10px;overflow:auto;align-items:end}
+.trend>div {min-width:40px;flex:1;text-align:center}
+.trend>div>div {border-radius:5px;min-height:2px}
+#drawer {width:min(355px,95vw);height:100dvh;overflow:auto;margin:0;border-radius:0;padding:14px;flex:none;z-index:6}
+#drawer .surface {padding:12px;font-size:13px}
+#drawer strong {font-size:14px}
+.close {float:right}
+dialog {margin:auto;width:min(700px,94vw);max-height:90dvh;overflow:auto}
+dialog::backdrop {background:#0e252591;backdrop-filter:blur(4px)}
+dialog pre {white-space:pre-wrap;overflow-wrap:anywhere;max-height:42dvh;overflow:auto;background:var(--side);padding:14px;border-radius:10px;unicode-bidi:isolate}
+dialog footer {display:flex;justify-content:end;gap:8px;margin-top:15px}
+#preview img,#preview iframe {display:block;max-width:100%;max-height:70dvh;margin:auto;border:0}
+#preview iframe {width:100%;height:70dvh}
+#steps {color:var(--accent);font-size:13px;padding:3px 9px}
+#attachments {display:flex;flex-wrap:wrap;gap:5px;max-height:96px;overflow:auto}
+#attachments span {background:var(--tint);padding:4px 8px;border-radius:8px;overflow-wrap:anywhere;font-size:13px}
+#attachments button {padding:0 5px;margin:0 0 0 5px}
+#attach {flex:none;border-radius:50%;font-size:21px;line-height:1;padding:7px;margin:0}
+#main.drop:after {content:'Отпустите для загрузки · до 20 МБ на файл';position:fixed;inset:10%;background:var(--paper);color:var(--accent);display:grid;place-items:center;border:2px dashed var(--accent);border-radius:24px;pointer-events:none;z-index:8}
+#notice {position:fixed;top:14px;left:50%;transform:translateX(-50%);padding:12px 18px;color:var(--paper);background:var(--fg);border-radius:14px;z-index:10;pointer-events:none}
+.file-chips button {font-size:13px;margin:6px 4px 0 0;overflow-wrap:anywhere}
+.sheet>button {float:none}
+#learn>button:first-child {float:right}
+.msg .copy-code {float:right;font-size:12px;padding:4px 7px;margin:0 0 4px 8px}
+.msg .message-actions {display:flex;gap:6px;flex-wrap:wrap;margin-top:3px}
+.msg .message-actions button {font-size:12px;padding:3px 0;background:transparent;border:0;color:var(--muted);margin:0 7px 0 0}
+.msg .message-actions button:hover {color:var(--accent);text-decoration:underline}
+@media(max-width:1150px){#drawer {position:fixed;right:0;top:0;box-shadow:0 0 60px #0003}}
+@container(max-width:410px){#composer .picker summary svg:first-child {display:none}#attach {padding:5px}#role-picker{flex:.9}#agent-controls{gap:1px}}
