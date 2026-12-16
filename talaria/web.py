@@ -97,6 +97,14 @@ INDEX_HTML = r"""<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Talaria</title>
+<script>
+(() => {
+  let theme;
+  try { theme = localStorage.getItem('talaria-theme'); } catch {}
+  document.documentElement.dataset.theme = ['dark','light'].includes(theme) ? theme :
+    (matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light');
+})();
+</script>
 <style>
   :root { color-scheme: light dark; }
   * { box-sizing: border-box; }
@@ -320,7 +328,7 @@ INDEX_HTML = r"""<!doctype html>
   #send:disabled { opacity: 0.5; cursor: default; }
   #send.stop { background: #a4231d; }
 
-  @media (prefers-color-scheme: dark) {
+  :where(html[data-theme="dark"]) {
     body { background: #17181c; color: #e6e6e6; }
     #sidebar { background: #1b1c20; border-color: #2c2d31; }
     #sidebar .meta { color: #999; }
@@ -371,53 +379,20 @@ INDEX_HTML = r"""<!doctype html>
   </div>
   <a id="new-chat-btn" href="#" title="Start a new chat, separate from the current one">＋  Новый чат</a>
   <nav id="navigation" aria-label="Разделы">
-    <button data-page="chat" aria-pressed="true">Диалоги</button><button data-page="learn">Обучение</button>
-    <button data-page="tools">Инструменты</button><button data-page="activity">Активность</button>
+    <button data-page="chat" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 3V6a2 2 0 0 1 2-2ZM8 9h8M8 13h5"/></svg>Диалоги</button>
+    <button data-page="learn"><svg viewBox="0 0 24 24"><path d="m2 9 10-5 10 5-10 5L2 9Zm4 2v6q6 5 12 0v-6m4-2v7"/></svg>Обучение</button>
+    <button data-page="tools"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 17h6m-3-3v6"/></svg>Инструменты</button>
+    <button data-page="activity"><svg viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg>Активность</button>
   </nav>
-  <div class="meta-block">
-    <label for="backend">Модель чата</label>
-    <select id="backend" style="width:100%">
-      {% for key, label in models.items() %}
-      <option value="{{ key }}" {% if key == provider_name %}selected{% endif %}>{{ key }} · {{ label }}</option>
-      {% endfor %}
-    </select>
-    {% if 'unsloth' in models %}
-    <div id="studio-panel" style="margin:10px 0">
-      <button id="probe-studio" type="button">Проверить Unsloth ↻</button>
-      <div class="meta-alt" role="status" id="studio-state"></div>
-      <select aria-label="Unsloth model" id="studio-id" style="width:100%"><option value="">Из настроек</option></select>
-      <div class="meta-alt" id="perf"></div>
-    </div>
-    {% endif %}
-    <div class="meta-alt">Фоновые задачи: {{ provider_name }} · {{ model_name }}</div>
-    {% if alt_provider_name %}
-    <div class="meta-alt" title="also configured">Также доступно: {{ alt_provider_name }} &middot; {{ alt_model_name }}</div>
-    {% endif %}
-  </div>
   <div class="sidebar-section">
     <div class="sidebar-section-title">
       История
     </div>
+    <label class="history-filter"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg><input id="chat-filter" type="search" placeholder="Найти диалог" aria-label="Найти диалог" autocomplete="off"><kbd>Ctrl K</kbd></label>
     <div id="chats-list">Загрузка…</div>
+    <div hidden id="no-chats" role="status">Нет совпадений</div>
   </div>
-  <details id="preferences"><summary>Настройки агента</summary>
-  <div class="sidebar-section">
-    <div class="sidebar-section-title">Роль</div>
-    <select id="role-select">
-      {% for name, info in roles.items() %}
-      <option value="{{ name }}" {% if name == role %}selected{% endif %}>{{ name }}</option>
-      {% endfor %}
-    </select>
-  </div>
-  <div class="sidebar-section">
-    <div class="sidebar-section-title">Режим выполнения</div>
-    <div class="mode-group" title="Confirmations for run_python / run_shell / install_package / propose_skill appear in the TERMINAL running this server, not here — check there if a message seems to hang.">
-      <button type="button" class="mode-btn" data-mode="safe">Safe</button>
-      <button type="button" class="mode-btn" data-mode="extreme">Extreme</button>
-      <button type="button" class="mode-btn" data-mode="mega">Mega Extreme</button>
-    </div>
-    <div id="mode-desc" class="tdesc">run_python / run_shell / install_package ask for confirmation in the terminal.</div>
-  </div>
+  <details id="preferences"><summary>Рабочая область</summary>
   <div class="sidebar-section">
     <button id="reset-btn" type="button" title="Clears this chat's messages without deleting the chat itself">Очистить диалог</button>
     <button id="open-workspace-btn" type="button" title="Opens the workspace folder on the machine running this server">Открыть рабочую папку</button>
@@ -454,7 +429,7 @@ INDEX_HTML = r"""<!doctype html>
 </div>
 <div id="sidebar-resizer"></div>
 <div id="main">
-  <header id="topbar"><button id="toggle-nav" aria-label="Меню" aria-controls="sidebar">☰</button><strong id="page-title">Диалоги</strong><span id="active-mode"></span><button id="settings-btn">Настройки</button></header>
+  <header id="topbar"><button id="toggle-nav" aria-label="Меню" aria-controls="sidebar">☰</button><strong id="page-title">Диалоги</strong><button id="theme" aria-label="Переключить тему"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="moon" d="M21 13A9 9 0 1 1 11 3a8 8 0 0 0 10 10Z"/><path class="sun" d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0"/></svg></button></header>
   <div id="messages"><div id="messages-inner"></div>
     <section id="welcome"><div class="symbol" aria-hidden="true">✳</div><h2>С чего начнём?</h2>
     <p>Задайте вопрос или выберите задачу для Talaria.</p>
@@ -469,8 +444,60 @@ INDEX_HTML = r"""<!doctype html>
     <div class="sheet" id="activity" hidden><h2>Активность</h2></div>
   </section>
   <form id="composer">
+    <div id="perf" aria-live="polite"></div>
     <textarea id="input" placeholder="Сообщение для Talaria…" aria-label="Сообщение" rows="1"></textarea>
-    <button id="send" type="submit">Отправить</button>
+    <div id="command-row">
+      <div id="agent-controls">
+        <details class="picker" id="model-picker" name="agent-settings">
+          <summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 2 7.5 12 13l10-5.5L12 2ZM2 12l10 5.5L22 12M2 16.5 12 22l10-5.5"/></svg><span id="model-value">Модель</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></summary>
+          <div class="options">
+            <label for="backend">Модель чата</label>
+            <select id="backend" style="width:100%">
+              {% for key, label in models.items() %}
+              <option value="{{ key }}" {% if key == provider_name %}selected{% endif %}>{{ key }} · {{ label }}</option>
+              {% endfor %}
+            </select>
+            {% if 'unsloth' in models %}
+            <div id="studio-panel" style="margin:10px 0">
+              <button id="probe-studio" type="button">Проверить Unsloth ↻</button>
+              <div class="meta-alt" role="status" id="studio-state"></div>
+              <select aria-label="Unsloth model" id="studio-id" style="width:100%"><option value="">Из настроек</option></select>
+            </div>
+            {% endif %}
+            <div class="meta-alt">Фоновые задачи: {{ provider_name }} · {{ model_name }}</div>
+            {% if alt_provider_name %}
+            <div class="meta-alt" title="also configured">Также доступно: {{ alt_provider_name }} &middot; {{ alt_model_name }}</div>
+            {% endif %}
+          </div>
+        </details>
+        <details class="picker" id="role-picker" name="agent-settings">
+          <summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 21v-2a6 6 0 0 0-6-6h-4a6 6 0 0 0-6 6v2M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0"/></svg><span id="role-value">Роль</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></summary>
+          <div class="options">
+            <label for="role-select">Роль в этом диалоге</label>
+            <select id="role-select">
+              {% for name, info in roles.items() %}
+              <option value="{{ name }}" {% if name == role %}selected{% endif %}>{{ {'assistant':'Ассистент','researcher':'Исследователь','coder':'Программист','analyst':'Аналитик'}.get(name,name) }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </details>
+        <details class="picker" id="access-picker" name="agent-settings">
+          <summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5ZM8.5 12l2.5 2.5 4.5-5"/></svg><span id="access-value">Доступ</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></summary>
+          <div class="options">
+            <div class="sidebar-section-title">Доступ · для всех диалогов</div>
+            <div class="mode-group" title="Confirmations for run_python / run_shell / install_package / propose_skill appear in the TERMINAL running this server, not here — check there if a message seems to hang.">
+              <button type="button" class="mode-btn" data-mode="safe">Safe</button>
+              <button type="button" class="mode-btn" data-mode="extreme">Extreme</button>
+              <button type="button" class="mode-btn" data-mode="mega">Mega Extreme</button>
+            </div>
+            <div id="mode-desc" class="tdesc">run_python / run_shell / install_package ask for confirmation in the terminal.</div>
+          </div>
+        </details>
+      </div>
+      <button id="send" type="submit" aria-label="Отправить" title="Отправить (Enter)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>
+      </button>
+    </div>
   </form>
 </div>
 <script>
@@ -483,7 +510,7 @@ if (studioPanel) {
   async function refreshStudio() {
     if (probe.disabled) return;
     probe.disabled = true;
-    message.textContent = 'Checking…';
+    message.textContent = 'Проверка…';
     try {
       const res = await fetch('/api/unsloth/models', {cache:'no-store'});
       const data = await res.json();
@@ -497,10 +524,10 @@ if (studioPanel) {
       const loaded = data.models.filter(m => m.loaded === true);
       if (data.models.some(m => m.id === previous)) modelSelect.value = previous;
       else if (!previous && loaded.length === 1 && data.auto) modelSelect.value = loaded[0].id;
-      message.textContent = `API online · ${data.models.length} models · ${data.ms} ms` +
-        (previous && !modelSelect.value ? ' · selection reset' : '');
-    } catch (err) { message.textContent = 'API unavailable: ' + err.message; }
-    finally { probe.disabled = false; }
+      message.textContent = `API доступен · моделей: ${data.models.length} · ${data.ms} мс` +
+        (previous && !modelSelect.value ? ' · выбор сброшен' : '');
+    } catch (err) { message.textContent = 'API недоступен: ' + err.message; }
+    finally { probe.disabled = false; document.dispatchEvent(new Event('talaria:settings')); }
   }
   probe.onclick = refreshStudio;
   function toggleStudio() {
@@ -763,7 +790,7 @@ input.addEventListener("input", autoGrowInput);
 // a literal newline instead, since a plain <textarea> would otherwise
 // just add a newline on every Enter and never submit.
 input.addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && !e.shiftKey) {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
     e.preventDefault();
     form.requestSubmit();
   }
@@ -807,9 +834,12 @@ function formatElapsed(seconds) {
 // composer the same way.
 function startWorkingIndicator() {
   input.disabled = true;
+  document.querySelectorAll(".picker").forEach(p => p.open = false);
+  document.getElementById("agent-controls").inert = true;
   generating = true;
   sendBtn.classList.add("stop");
-  sendBtn.textContent = "Стоп";
+  sendBtn.title = 'Остановить';
+  sendBtn.setAttribute('aria-label', 'Остановить');
 
   genStartTime = Date.now();
   workingDiv = addMessage("", "working", false, true);
@@ -831,8 +861,10 @@ function stopWorkingIndicator() {
   clearInterval(genTimerInterval);
   if (workingDiv) { workingDiv.remove(); workingDiv = null; }
   input.disabled = false;
+  document.getElementById("agent-controls").inert = false;
   generating = false;
-  sendBtn.textContent = "Отправить";
+  sendBtn.title = 'Отправить (Enter)';
+  sendBtn.setAttribute('aria-label', 'Отправить');
   sendBtn.classList.remove("stop");
 }
 
@@ -853,7 +885,7 @@ form.addEventListener("submit", async (e) => {
   }
 
   const text = input.value.trim();
-  if (!text) return;
+  if (!text || roleSelect.disabled) return;
   const backend = document.getElementById('backend').value;
   if (backend !== 'unsloth' && document.querySelector('#backend option[value="unsloth"]') &&
       !confirm('Отправить историю чата, заметки и результаты инструментов провайдеру ' + backend + '?')) return;
@@ -1047,6 +1079,9 @@ async function loadHistory() {
 async function loadChats() {
   const res = await fetch("/api/chats");
   const data = await res.json();
+  const active = data.chats.find(c => c.id === data.active_id);
+  if (active?.role && !roleSelect.disabled) roleSelect.value = active.role;
+  document.dispatchEvent(new Event('talaria:settings'));
   chatsList.innerHTML = "";
   for (const c of data.chats) {
     const item = document.createElement("div");
@@ -1081,6 +1116,10 @@ async function loadChats() {
     });
     item.appendChild(deleteLink);
 
+    item.tabIndex = 0;
+    item.addEventListener('keydown', e => {
+      if (e.target === item && e.key === 'Enter') item.click();
+    });
     item.addEventListener("click", () => switchChat(c.id));
     chatsList.appendChild(item);
   }
@@ -1313,22 +1352,17 @@ cronRefresh.addEventListener("click", (e) => {
 });
 
 const MODE_DESCRIPTIONS = {
-  safe: "run_python / run_shell / install_package ask for confirmation in the terminal.",
-  extreme: "run_python / run_shell / install_package execute immediately — no confirmation prompt.",
-  mega: "run_python / run_shell / install_package / propose_skill all execute immediately — " +
-    "no confirmation prompt, even for a skill the security review flagged risky.",
+  safe: "Запуск кода, команд и установка пакетов требуют подтверждения в терминале.",
+  extreme: "Код, команды и установка пакетов выполняются без подтверждения.",
+  mega: "Без подтверждения выполняются и команды, и установка новых навыков, даже помеченных как рискованные.",
 };
 
 // Escalating one-time warnings — only shown going *up* a level (safe →
 // extreme, extreme → mega, or a direct safe → mega jump shows both in
 // sequence); dropping back down needs no confirmation.
 const MODE_WARNINGS = {
-  extreme: "Extreme mode runs model-generated code with NO confirmation prompt, " +
-    "with your OS-level permissions. Are you sure?",
-  mega: "Mega Extreme mode ALSO lets the agent save and load a brand-new tool for " +
-    "itself with NO confirmation — even one the automatic security review flagged " +
-    "RISKY. That tool then runs with your OS-level permissions every time the agent " +
-    "calls it, forever, with no further confirmation. Are you sure?",
+  extreme: "В режиме Extreme код модели выполняется с вашими правами в ОС без подтверждения. Продолжить?",
+  mega: "В режиме Mega Extreme агент сможет без подтверждения сохранять и загружать даже рискованные навыки. Они смогут выполняться с вашими правами при каждом вызове в дальнейшем. Продолжить?",
 };
 const MODE_ORDER = ["safe", "extreme", "mega"];
 
@@ -1337,6 +1371,7 @@ function applyMode(mode) {
     btn.classList.toggle("active", btn.dataset.mode === mode);
   }
   modeDesc.textContent = MODE_DESCRIPTIONS[mode] || "";
+  document.dispatchEvent(new Event('talaria:settings'));
 }
 
 async function loadSettings() {
@@ -1432,12 +1467,22 @@ async function loadTools() {
 loadTools();
 
 roleSelect.addEventListener("change", async () => {
-  await fetch("/api/role", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ role: roleSelect.value }),
-  });
-  addMessage("(role switched to " + roleSelect.value + ")", "pending");
+  roleSelect.disabled = true;
+  try {
+    const res = await fetch('/api/role', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({role:roleSelect.value})
+    });
+    if (!res.ok) throw Error();
+    roleSelect.value = (await res.json()).current;
+  } catch {
+    addMessage('Не удалось сохранить роль.', 'error');
+    roleSelect.disabled = false;
+    await loadChats();
+  } finally {
+    roleSelect.disabled = false;
+    document.dispatchEvent(new Event('talaria:settings'));
+  }
 });
 
 resetBtn.addEventListener("click", async () => {

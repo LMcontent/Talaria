@@ -9,25 +9,78 @@
     document.body.classList.toggle('nav-hidden', !show);
     $('toggle-nav').setAttribute('aria-expanded', String(show));
   }
+  const search = $('chat-filter');
+  function filterHistory() {
+    const query = search.value.trim().toLocaleLowerCase();
+    const items = all('#chats-list .chat-item');
+    for (const row of items) row.hidden = !row.querySelector('.chat-title').textContent.toLocaleLowerCase().includes(query);
+    $('no-chats').hidden = !query || items.some(row => !row.hidden);
+  }
+  search.addEventListener('input', filterHistory);
+  new MutationObserver(filterHistory).observe($('chats-list'), {childList:true});
+  $('new-chat-btn').addEventListener('click', () => { search.value = ''; filterHistory(); });
+  document.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.code === 'KeyK') {
+      e.preventDefault(); nav(true); search.focus(); search.select();
+    }
+  });
   nav(!mobile.matches);
   mobile.addEventListener('change', () => nav(!mobile.matches));
   $('toggle-nav').onclick = () => nav(document.body.classList.contains('nav-hidden'));
-  $('settings-btn').onclick = () => {
-    nav(true);
-    $('preferences').open = true;
-    $('preferences').scrollIntoView({block:'nearest'});
+  function updateTheme() {
+    const dark = document.documentElement.dataset.theme === 'dark';
+    $('theme').title = dark ? 'Светлая тема' : 'Тёмная тема';
+    $('theme').setAttribute('aria-label', $('theme').title);
+  }
+  $('theme').onclick = () => {
+    const root = document.documentElement;
+    root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+    try { localStorage.setItem('talaria-theme', root.dataset.theme); } catch {}
+    updateTheme();
   };
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && mobile.matches) nav(false); });
+  updateTheme();
+  function closePicks(except, restore) {
+    for (const pick of all('.picker[open]')) {
+      if (pick === except) continue;
+      pick.open = false;
+      if (restore) pick.querySelector('summary').focus();
+    }
+  }
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { closePicks(null, true); if (mobile.matches) nav(false); }
+  });
+  for (const type of ['pointerdown', 'focusin']) {
+    document.addEventListener(type, e => closePicks(e.target.closest('.picker'), false));
+  }
   $('main').addEventListener('click', e => {
     if (mobile.matches && !e.target.closest('#topbar')) nav(false);
   });
-  function mode() {
-    const current = document.querySelector('.mode-btn.active');
-    $('active-mode').textContent = current?.textContent || '';
-    $('active-mode').dataset.mode = current?.dataset.mode || '';
+  function settings() {
+    const source = $('backend');
+    const local = source.value === 'unsloth';
+    const label = source.selectedOptions[0]?.textContent || '';
+    const model = (local && $('studio-id')?.value) || label.split(' · ').slice(1).join(' · ');
+    const provider = {unsloth:'Unsloth',claude:'Claude',openai_compat:'API'}[source.value] || source.value;
+    const role = $('role-select').selectedOptions[0]?.textContent || 'Роль';
+    const access = document.querySelector('.mode-btn.active')?.dataset.mode;
+    const mode = {safe:'Safe', extreme:'Extreme', mega:'Mega Extreme'}[access] || 'Доступ';
+    $('access-picker').dataset.mode = access || '';
+    for (const [key, caption, value] of [['model','Модель',provider + (model && model !== 'default' ? ' · ' + model : '')], ['role','Роль',role], ['access','Доступ',mode]]) {
+      const valueEl = $(key+'-value');
+      valueEl.textContent = key === 'model' && $('composer').clientWidth < 525 && model && model !== 'default'
+        ? model.split('/').pop().replace(/-GGUF$/i, '') : value;
+      valueEl.parentNode.title = caption + ': ' + value;
+      valueEl.parentNode.setAttribute('aria-label', caption + ': ' + value);
+    }
   }
-  new MutationObserver(mode).observe(document.querySelector('.mode-group'), {attributes:true,subtree:true});
-  mode();
+  new ResizeObserver(settings).observe($('composer'));
+  document.addEventListener('talaria:settings', settings);
+  $('agent-controls').addEventListener('change', e => {
+    settings();
+    if (e.target.id !== 'backend' || e.target.value !== 'unsloth') closePicks(null, true);
+    if (['backend','studio-id'].includes(e.target.id)) $('perf').textContent = '';
+  });
+  settings();
   function page(key) {
     const chat = key === 'chat';
     $('panel').hidden = chat;
