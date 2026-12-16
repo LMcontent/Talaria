@@ -851,7 +851,10 @@ def test_workspace_file_blocks_path_traversal(app_factory):
 def test_open_workspace_creates_dir_and_launches_opener(app_factory, monkeypatch):
     client, config, _ = app_factory([])
     calls = []
-    monkeypatch.setattr(web.subprocess, "Popen", lambda args: calls.append(args))
+    if web.sys.platform == 'win32':
+        monkeypatch.setattr(web.os, 'startfile', calls.append)
+    else:
+        monkeypatch.setattr(web.subprocess, "Popen", lambda args: calls.append(args))
 
     resp = client.post("/api/open-workspace")
 
@@ -869,7 +872,10 @@ def test_open_workspace_returns_500_when_opener_fails(app_factory, monkeypatch):
     def boom(args):
         raise OSError("no file manager available")
 
-    monkeypatch.setattr(web.subprocess, "Popen", boom)
+    if web.sys.platform == 'win32':
+        monkeypatch.setattr(web.os, 'startfile', boom)
+    else:
+        monkeypatch.setattr(web.subprocess, "Popen", boom)
 
     resp = client.post("/api/open-workspace")
 

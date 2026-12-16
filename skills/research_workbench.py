@@ -2,12 +2,10 @@ from talaria.providers.base import ToolSpec
 import csv,json,re,sqlite3
 from datetime import datetime,timezone
 from pathlib import Path
-DB=(Path('.').resolve()/'workspace'/'research.sqlite3').resolve()
+from talaria.research_db import db as conn, workspace
 UNKNOWN={'не указано','нет данных','не найдено','unknown','n/a','na','-','—',''}
 def ts():return datetime.now(timezone.utc).isoformat(timespec='seconds')
 def safe(s):return re.sub(r'[^A-Za-z0-9А-Яа-я._-]+','_',str(s).strip())[:100] or 'report'
-def conn():
- DB.parent.mkdir(parents=True,exist_ok=True);c=sqlite3.connect(str(DB),timeout=20);c.row_factory=sqlite3.Row;c.execute('PRAGMA foreign_keys=ON');return c
 def sess(c,k):return c.execute('SELECT * FROM sessions WHERE session_key=?',(k,)).fetchone()
 def is_known(v):return str(v or '').strip().lower() not in UNKNOWN
 def prog(c,sid):
@@ -65,7 +63,7 @@ def research_workbench(action,session_key,goal='',criteria='',candidates_text=''
     p=prog(c,sid);p['reason']='passed' if p['decision_allowed'] else 'blocked: unknown values do not count as filled; unresolved conflicts or incomplete candidates remain';return json.dumps(p,ensure_ascii=False,indent=2)
    elif action=='status':return json.dumps({'session':dict(s),'progress':prog(c,sid),'next_step':nxt(c,sid)},ensure_ascii=False,indent=2)
    elif action=='report':
-    folder=(Path('.').resolve()/'workspace'/'reports').resolve();folder.mkdir(parents=True,exist_ok=True);out=(folder/(safe(output_name or session_key+'_report')+'.csv')).resolve();out.relative_to(folder);rows=[dict(x) for x in c.execute('SELECT o.*,ca.name candidate,so.url source_url,so.source_type FROM observations o JOIN candidates ca ON ca.id=o.candidate_id LEFT JOIN sources so ON so.id=o.source_id WHERE o.session_id=? ORDER BY o.id',(sid,)).fetchall()];keys=sorted({k for r in rows for k in r}) or ['candidate','attribute','value']
+    folder=(workspace()/'reports').resolve();folder.mkdir(parents=True,exist_ok=True);out=(folder/(safe(output_name or session_key+'_report')+'.csv')).resolve();out.relative_to(folder);rows=[dict(x) for x in c.execute('SELECT o.*,ca.name candidate,so.url source_url,so.source_type FROM observations o JOIN candidates ca ON ca.id=o.candidate_id LEFT JOIN sources so ON so.id=o.source_id WHERE o.session_id=? ORDER BY o.id',(sid,)).fetchall()];keys=sorted({k for r in rows for k in r}) or ['candidate','attribute','value']
     with out.open('w',newline='',encoding='utf-8-sig') as f:w=csv.DictWriter(f,fieldnames=keys,extrasaction='ignore');w.writeheader();w.writerows(rows)
     return json.dumps({'report':str(out),'rows':len(rows),'progress':prog(c,sid)},ensure_ascii=False,indent=2)
    c.execute('UPDATE sessions SET updated_at=? WHERE id=?',(t,sid));return json.dumps({'status':'ok','progress':prog(c,sid),'next_step':nxt(c,sid)},ensure_ascii=False,indent=2)

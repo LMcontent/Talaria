@@ -3,25 +3,9 @@ import json, re, sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 
-DB_PATH = (Path('.').resolve() / 'workspace' / 'research.sqlite3').resolve()
+from talaria.research_db import db
 
 def now(): return datetime.now(timezone.utc).isoformat(timespec='seconds')
-def db():
-    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    c=sqlite3.connect(str(DB_PATH), timeout=20); c.row_factory=sqlite3.Row
-    c.execute('PRAGMA journal_mode=WAL'); c.execute('PRAGMA foreign_keys=ON')
-    c.executescript('''
-    CREATE TABLE IF NOT EXISTS sessions(id INTEGER PRIMARY KEY, session_key TEXT UNIQUE NOT NULL, goal TEXT NOT NULL, criteria_json TEXT NOT NULL DEFAULT '[]', status TEXT NOT NULL DEFAULT 'active', created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS candidates(id INTEGER PRIMARY KEY, session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE, name TEXT NOT NULL, manufacturer TEXT DEFAULT '', model TEXT DEFAULT '', variant TEXT DEFAULT '', part_number TEXT DEFAULT '', status TEXT NOT NULL DEFAULT 'new', UNIQUE(session_id,name));
-    CREATE TABLE IF NOT EXISTS sources(id INTEGER PRIMARY KEY, url TEXT UNIQUE NOT NULL, source_type TEXT DEFAULT '', quality REAL, first_seen TEXT NOT NULL, last_seen TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS observations(id INTEGER PRIMARY KEY, session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE, candidate_id INTEGER NOT NULL REFERENCES candidates(id) ON DELETE CASCADE, attribute TEXT NOT NULL, value TEXT NOT NULL, unit TEXT DEFAULT '', currency TEXT DEFAULT '', conditions TEXT DEFAULT '', confidence TEXT NOT NULL DEFAULT 'medium', source_id INTEGER REFERENCES sources(id), evidence_ref TEXT DEFAULT '', observed_at TEXT NOT NULL, note TEXT DEFAULT '');
-    CREATE TABLE IF NOT EXISTS conflicts(id INTEGER PRIMARY KEY, session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE, candidate_id INTEGER REFERENCES candidates(id) ON DELETE SET NULL, attribute TEXT NOT NULL, description TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', resolution TEXT DEFAULT '', created_at TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS claims(id INTEGER PRIMARY KEY, session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE, text TEXT NOT NULL, confidence TEXT NOT NULL DEFAULT 'medium', status TEXT NOT NULL DEFAULT 'provisional', support_json TEXT NOT NULL DEFAULT '[]', counterarguments TEXT DEFAULT '', created_at TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS decisions(id INTEGER PRIMARY KEY, session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE, candidate_id INTEGER REFERENCES candidates(id) ON DELETE SET NULL, score REAL, rationale TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'provisional', created_at TEXT NOT NULL);
-    CREATE INDEX IF NOT EXISTS idx_obs_ca ON observations(candidate_id,attribute);
-    CREATE INDEX IF NOT EXISTS idx_conflict_status ON conflicts(session_id,status);
-    '''); return c
-
 def research_store(action:str, session_key:str, goal:str='', criteria:str='', candidate:str='', manufacturer:str='', model:str='', variant:str='', part_number:str='', status:str='', attribute:str='', value:str='', unit:str='', currency:str='', conditions:str='', confidence:str='medium', source_url:str='', source_type:str='', evidence_ref:str='', note:str='', description:str='', resolution:str='', claim_text:str='', support_ids:str='', counterarguments:str='', score:float=0.0, rationale:str='') -> str:
     valid={'create_session','add_candidate','add_observation','add_conflict','resolve_conflict','add_claim','add_decision','get','stats'}
     if action not in valid: return 'ERROR: action must be one of: '+', '.join(sorted(valid))

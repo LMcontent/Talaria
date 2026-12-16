@@ -25,15 +25,6 @@ class Config:
     openai_compat_dns_servers: list[str]
     openai_compat_timeout_seconds: float
 
-    # Local Unsloth server (Unsloth Desktop / "unsloth start") — a thin
-    # preset over openai_compat with Unsloth-specific defaults, so its
-    # fields can differ (different default port, key, model and timeout)
-    # without one backend's defaults leaking into the other's.
-    unsloth_base_url: str
-    unsloth_api_key: str | None
-    unsloth_model: str
-    unsloth_timeout_seconds: float
-
     confirm_code_exec: bool
     max_history_turns: int
 
@@ -63,6 +54,11 @@ class Config:
     # skills_dir's own ToolSpec plugins. Defaulted (unlike skills_dir)
     # so existing Config(...) call sites don't need updating.
     agent_skills_dir: str = "./agent_skills"
+    unsloth_base_url: str = "http://127.0.0.1:8888/v1"
+    unsloth_api_key: str | None = None
+    unsloth_model: str = "default"
+    unsloth_timeout_seconds: float = 600.0
+    recall_tool_errors: bool = False
 
 
 def _parse_bool(value: str) -> bool:
@@ -78,6 +74,7 @@ def load_config() -> Config:
     return Config(
         provider=os.environ.get("LLM_PROVIDER", "claude").strip().lower(),
         workspace_dir=workspace_dir,
+        recall_tool_errors=_parse_bool(os.getenv("RECALL_TOOL_ERRORS", "false")),
         memory_file=os.environ.get(
             "MEMORY_FILE", os.path.join(workspace_dir, ".history.json")
         ),

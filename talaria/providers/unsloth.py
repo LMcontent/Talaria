@@ -21,10 +21,20 @@ class UnslothProvider(OpenAICompatProvider):
         model: str = "default",
         timeout_seconds: float = 600.0,
     ):
+        from urllib.parse import urlsplit
+
+        base_url = base_url.strip().rstrip('/')
+        parts = urlsplit(base_url)
+        if (parts.scheme not in ('http', 'https') or not parts.hostname
+                or parts.username is not None or parts.query or parts.fragment):
+            raise ValueError('Invalid UNSLOTH_BASE_URL')
+        if not model.strip():
+            raise ValueError('Set UNSLOTH_MODEL to the ID from /v1/models')
         super().__init__(
             api_key=api_key,
-            base_url=base_url,
-            model=model,
+            direct=True,
+            base_url=base_url if parts.path else base_url + '/v1',
+            model=model.strip(),
             dns_pin=False,
             timeout_seconds=timeout_seconds,
         )

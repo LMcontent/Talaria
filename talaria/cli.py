@@ -34,7 +34,7 @@ def main() -> None:
     current_role = config.default_role if config.default_role in ROLES else DEFAULT_ROLE
     agent = Agent(
         provider, tools, system=build_system(current_role, config.notes_file),
-        max_turns=config.max_turns, usage=usage,
+        max_turns=config.max_turns, usage=usage, recall_tool_errors=config.recall_tool_errors,
     )
     # propose_skill needs a live reference to `agent` to register whatever it
     # approves, so it's added after construction rather than via build_tools

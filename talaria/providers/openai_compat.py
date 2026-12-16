@@ -21,6 +21,7 @@ class OpenAICompatProvider(Provider):
         dns_pin: bool = False,
         dns_servers: list[str] | None = None,
         timeout_seconds: float = 120.0,
+        direct: bool = False,
     ):
         if dns_pin:
             from talaria.providers.dns_pin import pin_base_url
@@ -50,13 +51,15 @@ class OpenAICompatProvider(Provider):
         self.client = OpenAI(
             api_key=api_key,
             base_url=base_url,
-            max_retries=5,
+            max_retries=0 if direct else 5,
             timeout=timeout_seconds,
             http_client=DefaultHttpxClient(
+                trust_env=not direct, follow_redirects=not direct,
                 limits=httpx2.Limits(max_keepalive_connections=0, max_connections=10)
             ),
         )
         self.model = model
+        self.direct = direct
 
     def chat(
         self,
@@ -83,7 +86,9 @@ class OpenAICompatProvider(Provider):
             stream = self.client.chat.completions.create(
                 stream_options={"include_usage": True}, **kwargs
             )
-        except Exception:
+        except Exception as exc:
+            if getattr(self, 'direct', False) and getattr(exc, 'status_code', None) not in (400, 422):
+                raise
             stream = self.client.chat.completions.create(**kwargs)
 
         text_parts: list[str] = []
